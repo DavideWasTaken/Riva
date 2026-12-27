@@ -1,0 +1,200 @@
+import SwiftUI
+import AVKit
+
+struct Playback: Identifiable {
+    let id = UUID()
+    let url: URL
+    let episode: Episode?
+}
+
+struct Details: View {
+    @EnvironmentObject var store: Library
+    @State var film: Film
+    @State private var season = 1
+    @State private var loading = true
+    @State private var resolving = false
+    @State private var issue = false
+    @State private var playing: Playback?
+    var l: Language { store.language }
+    var marker: Marker? { store.shelf.history[film.id] }
+    var seasons: [Int] { Set(film.episodes.map(\.season)).sorted() }
+    var resume: Episode? {
+        guard let last = marker?.part else { return film.episodes.first }
+        return film.episodes.first { $0.id == last.id } ?? film.episodes.first
+    }
+    var actionTitle: String {
+        let verb = (marker?.progress ?? 0) > 0 && (marker?.progress ?? 0) < 0.96
+            ? l("Riprendi","Resume") : l("Riproduci","Play")
+        return verb + (resume.map { "  ·  " + $0.id } ?? "")
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:18) {
+                Artwork(film:film).frame(height:350)
+                    .overlay(LinearGradient(colors:[.black.opacity(0.35),.clear,.ink],startPoint:.top,endPoint:.bottom))
+                    .overlay(alignment:.bottomLeading) {
+                        VStack(alignment:.leading,spacing:8) {
+                            Text(film.source.uppercased()).font(.caption.bold()).tracking(1.7).foregroundStyle(Color.lagoon)
+                            Text(film.title).font(.system(size:39,weight:.bold,design:.serif)).lineLimit(3).minimumScaleFactor(0.6)
+                        }.padding(.horizontal,21)
+                    }
+                VStack(alignment:.leading,spacing:18) {
+                    if loading { ProgressView().frame(maxWidth:.infinity) }
+                    else {
+                        HStack(spacing:12) {
+                            Button { start(resume) } label: {
+                                HStack {
+                                    if resolving { ProgressView() } else { Image(systemName:"play.fill") }
+                                    Text(actionTitle).font(.headline)
+                                }.frame(maxWidth:.infinity,minHeight:31)
+                            }.buttonStyle(.glassProminent).tint(.lagoon).foregroundStyle(.black)
+                                .controlSize(.large).disabled(resolving || (film.links.isEmpty && film.episodes.isEmpty))
+                            Bookmark(film:film)
+                        }
+                        if issue {
+                            Text(l("Nessun flusso compatibile. Controlla la rete o prova un’altra sorgente.",
+                                   "No compatible stream. Check your connection or try a different source."))
+                                .font(.subheadline).foregroundStyle(.orange)
+                            Button(l("Riprova","Retry")) { Task { await load() } }.buttonStyle(.glass)
+                        }
+                    }
+                    if film.demo {
+                        Text(l("Corto dimostrativo di Riva Studio. 12 secondi, senza audio.",
+                               "A Riva Studio demo short. 12 seconds, silent.")).foregroundStyle(.secondary)
+                    } else if !film.summary.isEmpty { Text(film.summary).foregroundStyle(.secondary) }
+                    if film.links.count > 1 { alternatives(nil) }
+                    if !seasons.isEmpty { episodeList }
+                }.padding(.horizontal,20)
+            }.padding(.bottom,44)
+        }
+        .ignoresSafeArea(edges:.top).background(Color.ink.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+        .fullScreenCover(item:$playing) { play in
+            PlayerScreen(film:film,play:play)
+        }
+    }
+
+    private var episodeList: some View {
+        VStack(spacing:10) {
+            HStack {
+                Text(l("Episodi","Episodes")).font(.title2.bold())
+                Spacer()
+                Menu {
+                    ForEach(seasons,id:\.self) { s in
+                        Button(l("Stagione ","Season ") + String(s)) { season = s }
+                    }
+                } label: { Label(l("Stagione ","Season ") + String(season),systemImage:"chevron.down") }
+                    .buttonStyle(.glass)
+            }
+            ForEach(film.episodes.filter { $0.season == season }) { e in
+                HStack {
+                    Button { start(e) } label: {
+                        HStack(spacing:14) {
+                            Image(systemName:"play.circle.fill").font(.title2).foregroundStyle(Color.lagoon)
+                            VStack(alignment:.leading,spacing:4) {
+                                Text(e.id).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                Text(e.title.isEmpty ? l("Episodio ","Episode ") + String(e.number) : e.title)
+                                    .lineLimit(2).multilineTextAlignment(.leading)
+                                if let mark = marker, mark.part?.id == e.id { ProgressView(value:mark.progress) }
+                            }
+                            Spacer()
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    if e.links.count > 1 { alternatives(e) }
+                }.disabled(resolving).padding(.vertical,9)
+                Divider()
+            }
+        }
+    }
+    private func alternatives(_ part:Episode?) -> some View {
+        let links = part?.links ?? film.links
+        return Menu {
+            ForEach(links.indices,id:\.self) { i in
+                Button("\(i+1) · " + (URL(string:links[i])?.host ?? "Video")) { start(part,links[i]) }
+            }
+        } label: { Label(l("Sorgenti","Sources"),systemImage:"rectangle.stack") }.buttonStyle(.glass)
+    }
+    private func load() async {
+        loading = true
+        issue = false
+        defer { loading = false }
+        do {
+            film = try await store.reader.expand(film)
+            season = resume?.season ?? seasons.first ?? 1
+        } catch { issue = true }
+    }
+    private func start(_ part:Episode?,_ chosen:String? = nil) {
+        guard !resolving else { return }
+        resolving = true
+        issue = false
+        Task {
+            defer { resolving = false }
+            let paths = chosen.map { [$0] } ?? part?.links ?? film.links
+            for path in paths.prefix(4) {
+                if let url = try? await store.reader.playURL(path) {
+                    playing = Playback(url:url,episode:part)
+                    return
+                }
+            }
+            issue = true
+        }
+    }
+}
+
+struct PlayerScreen: View {
+    @EnvironmentObject var store: Library
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.scenePhase) var phase
+    let film: Film
+    let play: Playback
+    @State private var player: AVPlayer
+    @State private var failed = false
+    init(film: Film, play: Playback) {
+        self.film = film
+        self.play = play
+        _player = State(initialValue:AVPlayer(url:play.url))
+    }
+    var body: some View {
+        ZStack(alignment:.topTrailing) {
+            Color.black.ignoresSafeArea()
+            VideoPlayer(player:player).ignoresSafeArea()
+            if failed {
+                ContentUnavailableView(store.language("Video non disponibile","Video unavailable"),
+                                       systemImage:"exclamationmark.triangle",
+                                       description:Text(store.language("Prova un’altra sorgente.","Try another source.")))
+            }
+            Button { dismiss() } label: {
+                Image(systemName:"xmark").frame(width:28,height:30)
+            }.buttonBorderShape(.circle).buttonStyle(.glass).padding(18)
+                .accessibilityLabel(store.language("Chiudi","Close"))
+        }
+        .task {
+            try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.moviePlayback)
+            if let m = store.shelf.history[film.id], m.part?.id == play.episode?.id, m.progress < 0.96 {
+                await player.seek(to:CMTime(seconds:m.time,preferredTimescale:600))
+            }
+            guard !Task.isCancelled else { return }
+            player.play()
+            var ticks = 0
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(1)) } catch { break }
+                if player.currentItem?.status == .failed || player.status == .failed {
+                    failed = true
+                    break
+                }
+                ticks += 1
+                if ticks % 10 == 0 { record() }
+            }
+        }
+        .onDisappear { player.pause(); record() }
+        .onChange(of:phase) { if phase == .background { record() } }
+    }
+    private func record() {
+        let seconds = player.currentTime().seconds
+        guard seconds.isFinite,seconds > 0,let length = player.currentItem?.duration.seconds,
+              length.isFinite,length > 0 else { return }
+        store.shelf.history[film.id] = Marker(film:film,part:play.episode,time:seconds,duration:length)
+        store.save()
+    }
+}
