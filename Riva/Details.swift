@@ -198,3 +198,41 @@ struct PlayerScreen: View {
         store.save()
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+/// Run inside the actual application process, with only synthetic catalog input.
+@MainActor
+func storeCheck(store:Library) async {
+    let report = URL.documentsDirectory.appendingPathComponent("smoke.txt")
+    func write(_ value:String) { try? value.write(to:report,atomically:true,encoding:.utf8) }
+    write("START")
+    do {
+        let site = URL(string:"https://media.example.org/")!
+        let page = try await store.reader.parse("""
+        <form><input type="search" name="q"></form>
+        <article><a href="/series/blue"><img alt="Blue" src="/blue.png"></a></article>
+        <script>throw new Error('Remote scripts must stay inert')</script>
+        """,target:site,detail:false)
+        guard page.items.first?.title == "Blue", page.items.first?.series == true,
+              page.search.contains("RIVAQUERY") else { write("FAIL index");return }
+        let episode = try await store.reader.parse("1x01 - https://media.example.org/film.mp4",target:site,detail:true)
+        guard episode.episodes.first?.id == "S1E1" else { write("FAIL episode");return }
+        guard let example = Film.samples.first else { write("FAIL sample");return }
+        let encoded = try JSONEncoder().encode(Shelf(saved:[example]))
+        let decoded = try JSONDecoder().decode(Shelf.self,from:encoded)
+        guard decoded.saved.first == example else { write("FAIL persistence");return }
+        let local = try await store.reader.playURL(example.id)
+        let av = AVPlayer(url:local)
+        av.play()
+        for _ in 0..<90 {
+            try await Task.sleep(for:.milliseconds(200))
+            if av.currentTime().seconds > 0.6 && av.currentItem?.status == .readyToPlay {
+                av.pause()
+                write("PASS catalog episodes persistence playback")
+                return
+            }
+        }
+        write("FAIL playback \(String(describing:av.currentItem?.error))")
+    } catch { write("FAIL \(error)") }
+}
+#endif

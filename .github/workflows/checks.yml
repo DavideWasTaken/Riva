@@ -2,7 +2,7 @@ name: Riva checks
 on:
   push:
     branches: [main]
-    paths: ['Riva/**', 'Riva.xcodeproj/**', 'Tests/**', 'scripts/build.sh', '.github/workflows/checks.yml']
+    paths: ['Riva/**', 'Riva.xcodeproj/**', 'Tests/**', 'scripts/**', '.github/workflows/checks.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -26,3 +26,10 @@ jobs:
       - run: xcodebuild -version
       - run: bash scripts/build.sh
       - run: bash scripts/build.sh mac
+      - run: bash scripts/simulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Riva-iPhone
+          path: build/previews/
+          retention-days: 3

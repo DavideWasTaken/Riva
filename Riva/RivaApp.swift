@@ -50,6 +50,13 @@ struct Root: View {
                 }
             }
         }
+        #if DEBUG && targetEnvironment(simulator)
+        .task {
+            if ProcessInfo.processInfo.arguments.contains("--riva-smoke") {
+                await storeCheck(store:library)
+            }
+        }
+        #endif
         .tint(.lagoon)
         .tabBarMinimizeBehavior(.onScrollDown)
         .sheet(isPresented:$adding) {

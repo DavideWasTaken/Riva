@@ -51,6 +51,9 @@ final class Reader {
         if ["mp4","m4v","mov","m3u8"].contains(u.pathExtension.lowercased()) { return media(u) }
         let (target,body) = try await Self.fetch(u,session:session)
         guard let text = body else { return media(target) }
+        return try await parse(text, target:target, detail:detail)
+    }
+    func parse(_ text: String, target:URL, detail:Bool) async throws -> IndexPage {
         let script = code + "\nreturn catalog(payload, endpoint, mode)"
         let output = try await parser.callAsyncJavaScript(script, arguments:[
             "payload":text,"endpoint":target.absoluteString,"mode":detail ? "detail" : "read"
