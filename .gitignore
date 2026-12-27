@@ -1,0 +1,17 @@
+# Xcode user state and signing material
+.DS_Store
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.xcarchive
+*.ipa
+*.p12
+*.mobileprovision
+.env
+.env.*
+*.xcresult
+*.dSYM
+.venv/
+__pycache__/
+node_modules/
