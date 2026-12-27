@@ -1,0 +1,28 @@
+name: Riva checks
+on:
+  push:
+    branches: [main]
+    paths: ['Riva/**', 'Riva.xcodeproj/**', 'Tests/**', 'scripts/build.sh', '.github/workflows/checks.yml']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: riva-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install playwright && python3 -m playwright install --with-deps chromium
+      - run: python3 Tests/catalog.py
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - run: bash scripts/build.sh
+      - run: bash scripts/build.sh mac
