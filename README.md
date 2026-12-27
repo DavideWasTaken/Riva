@@ -9,7 +9,7 @@
 ![Interface](https://img.shields.io/badge/SwiftUI-Liquid%20Glass-83e4cb)
 ![Languages](https://img.shields.io/badge/UI-EN%20%C2%B7%20IT-ffbd97)
 
-[Quick start](#quick-start) · [Add a source](#add-a-source) · [Formats](docs/sources.md) · [Architecture](docs/architecture.md) · [Validation](docs/testing.md) · [Privacy](docs/architecture.md#privacy) · [Contributing](CONTRIBUTING.md)
+[Preview](#preview) · [Quick start](#quick-start) · [Add a source](#add-a-source) · [Formats](docs/sources.md) · [Architecture](docs/architecture.md) · [Validation](docs/testing.md) · [Privacy](docs/architecture.md#privacy) · [Contributing](CONTRIBUTING.md)
 
 ## Inside the app
 
@@ -22,6 +22,17 @@
 | Sources | Paste up to 30 addresses, refresh a channel and change the app language. |
 
 The header is concept artwork. The six silent demo clips and illustrations ship with the project so you can test the library offline. Switch them off under **Sources → Demo shorts**. They also hide after the first successful media import.
+
+## Preview
+
+<details>
+<summary>Open the iPhone Simulator capture</summary>
+
+<p align="center"><img src="docs/Home.png" alt="The Home screen with Capo Faro, the add sources control, demo collection and Liquid Glass tabs" width="340"></p>
+
+[Simulator run](https://github.com/DavideWasTaken/Riva/actions/runs/52189638061) · The app launched, parsed a catalog and episode list in WebKit, round-tripped library data and played a bundled clip in AVPlayer.
+
+</details>
 
 ## Quick start
 
