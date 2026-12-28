@@ -27,6 +27,7 @@ bash scripts/build.sh mac
 
 - On a fresh iPhone install, launch offline. Check for a short centered message, **+** at the top right and the bottom tabs. Tap **+**, then close the import sheet and confirm the message remains visible.
 - Open **Sources**. Check that the channel list and preferences are available and the privacy panel is gone.
+- Tap **Search** with an empty library and again after importing titles. Check that you can tap the search field and type without scrolling, including when you leave the tab and return.
 - Go online and import an authorized direct MP4 and a supported catalog. Check that the Home grid replaces the message and contains only titles from those sources.
 - Play a video, close it partway through and reopen it to check resume. Use an imported series with multiple seasons to test season selection.
 - Save and remove a title. Switch the app between Italian, English and System. Quit and reopen.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 · Build 4
+
+- Show the search field as soon as the Search tab opens, without requiring a pull-down gesture.
+
 ## 0.1.1 · Build 3
 
 - Simplified Home on iPhone. An empty library shows a short centered message, an add button at the top right and the bottom tabs.

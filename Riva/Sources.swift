@@ -14,7 +14,8 @@ struct SearchView: View {
     var body: some View {
         CollectionGrid(items:results,empty:searching ? l("Ricerca…","Searching…") : l("Nessun risultato","No results"))
             .navigationTitle(l("Cerca","Search"))
-            .searchable(text:$term,prompt:l("Film e serie","Movies and shows"))
+            .searchable(text:$term, placement:.navigationBarDrawer(displayMode:.always),
+                        prompt:l("Film e serie","Movies and shows"))
             .overlay(alignment:.top) { if searching { ProgressView().padding(10).glassEffect() } }
             .task(id:term) {
                 remote = []
