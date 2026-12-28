@@ -30,7 +30,8 @@ bash scripts/build.sh mac
 - Tap **Search** with an empty library and again after importing titles. Check that you can tap the search field and type without scrolling, including when you leave the tab and return.
 - Go online and import an authorized direct MP4 and a supported catalog. Check that the Home grid replaces the message and contains only titles from those sources.
 - Play a video, close it partway through and reopen it to check resume. Use an imported series with multiple seasons to test season selection.
-- Open a detail page without a supported video. Check that the message explains the problem and **Retry** requests that page again. For a failed alternate link, confirm that **Retry** keeps the selected episode and link.
+- Use a test page that creates an HTML5 video with an HTTPS URL in JavaScript. Check that the script stays inactive during import and when opening the title. Tap **Play** and confirm that the video opens in the native player, with no browser or duplicate audio. Check that resume still works.
+- Try a test page that requires a click to create its video. Confirm that lookup ends with a playback error, without clicking the page or opening pop-ups. Check that temporary cookies do not reach the media request or a new session.
 - Save and remove a title. Switch the app between Italian, English and System. Quit and reopen.
 - Refresh in airplane mode. Confirm that cached titles remain available and failed sources are marked.
 - Remove all channels. Confirm the centered message returns on Home.

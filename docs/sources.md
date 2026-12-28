@@ -39,8 +39,14 @@ The second record points to a simple text document.
 
 Each import accepts 30 addresses. Each channel reads up to 12 pages and keeps up to 600 entries. The parser limits pages to 400 cards and the network layer caps non-video responses at 3 MB. A remote list expands one level. A JSON index can give a next-page URL. Search is limited to 18 recognized endpoints. The app preserves the previous catalog on refresh failure.
 
+## How Play works
+
+Riva checks static links first. For an HTTPS page without a compatible link, tapping **Play** lets Riva briefly run the page’s scripts in the background. If a standard HTML5 video element exposes a playable HTTPS URL, AVPlayer opens it and tracks your progress.
+
 ## When playback fails
 
-The catalog and the selected title may come from different servers. A title can have artwork even when the detail page is unavailable or has no supported video. Riva checks up to four alternatives per page, with at most eight page requests across three levels per playback attempt. **Retry** repeats the failed step. Use **Sources** on the title or episode to choose another link when available.
+The catalog and video may come from different servers. A title can have artwork even when its video is unavailable. Static lookup checks up to four alternatives per page, with at most eight page requests across three levels. Use **Sources** on the title or episode to choose another link when available.
 
-Riva requires a trusted HTTPS certificate and does not run remote scripts. A web-only player may have no video link that AVPlayer can open. To support a new static format, add a minimal offline fixture to [the tests](../Tests/catalog.py) and handle that structure in the bundled parser. Avoid embedding provider URLs, personal cookies or private response bodies.
+Riva requires a trusted HTTPS certificate. Pages that only expose `blob:` URLs, require session cookies or wait for a click or sign-in may fail. Riva does not bypass access controls or DRM.
+
+Catalog imports still read static markup. To support a new static format, add a minimal offline fixture to [the tests](../Tests/catalog.py) and handle that structure in the bundled parser. Avoid embedding provider URLs, personal cookies or private response bodies.

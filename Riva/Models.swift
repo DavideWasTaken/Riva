@@ -109,8 +109,8 @@ extension Language {
         case .unavailable:
             return self("La sorgente non è disponibile.", "The source is unavailable.")
         case .unsupported:
-            return self("Nessun video compatibile trovato. La pagina potrebbe richiedere un lettore web.",
-                        "No compatible video found. This page may require a web player.")
+            return self("La sorgente non offre un video riproducibile direttamente.",
+                        "This source has no video available for direct playback.")
         case .http(401):
             return self("La sorgente richiede l’accesso (401).", "The source requires sign-in (401).")
         case .http(403):

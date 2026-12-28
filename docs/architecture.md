@@ -15,9 +15,12 @@ flowchart TD
     E --> F["Typed channel index"]
     F --> G["SwiftUI library and search"]
     G --> H["Selected episode or movie"]
-    H --> I["Resolve a compatible link"]
-    D --> J["AVPlayer"]
-    I --> J
+    H -->|Play| I{"Compatible static link?"}
+    D -->|Play| J["AVPlayer"]
+    I -->|Yes| J
+    I -->|No, HTTPS page| L["Temporary WebKit session"]
+    L -->|HTML5 video URL| J
+    L -->|No compatible URL| M["Playback error"]
     J --> K["Local playback marker"]
 ```
 
@@ -32,6 +35,7 @@ flowchart TD
 | [RivaApp.swift](../Riva/RivaApp.swift) | Hosts tab navigation, the Home grid, artwork and the add button. |
 | [Sources.swift](../Riva/Sources.swift) | Import sheet, source health, language, preferences and search. |
 | [Details.swift](../Riva/Details.swift) | Season selection, playback, alternate hosts and progress. |
+| [WebPlayer.swift](../Riva/WebPlayer.swift) | Checks HTML5 video elements for HTTPS media links in a temporary WebKit session after Play. |
 
 ## Privacy
 
@@ -39,4 +43,6 @@ The app has no Riva backend, analytics SDK, account or advertising service. Addi
 
 The local application support file contains URLs, including any query strings, and catalog data. Do not paste credentials or long-lived private tokens. Removing a channel does not erase bookmarks or viewing history. Delete bookmarks separately and clear history under Sources. System device backups may include application data.
 
-The reader does not display provider pages or execute publisher scripts. It cannot remove ads already encoded in video. It does not automate logins, challenges or DRM. The catalog URL checks are not a network sandbox. AVPlayer and image downloads handle their own redirects.
+The catalog reader treats publisher markup as data during import and on title pages. After **Play**, if static lookup finds no compatible link, Riva can briefly load an HTTPS page in a separate, offscreen WebKit session. The page can run JavaScript, set temporary cookies and load third-party resources. WebKit uses a nonpersistent data store, blocks pop-ups and keeps web media paused. Riva passes a compatible video URL to AVPlayer without copying the session’s cookies.
+
+Riva does not click page controls, sign in, bypass access checks or circumvent DRM. Ads embedded in a stream remain part of the video. Catalog URL checks do not isolate network traffic. AVPlayer and image downloads handle their own redirects.

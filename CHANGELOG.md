@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 · Build 7
+
+- License Riva under the [MIT License](LICENSE) and include the notice in the app bundle.
+- Tap **Play** to check for HTML5 video links added by JavaScript when the page has no compatible static link. Riva plays compatible videos in AVPlayer and saves progress as usual.
+- Keep site scripts inactive during import and while browsing titles. The playback check runs in a temporary WebKit session with pop-ups blocked and web media paused.
+
 ## 0.1.1 · Build 5
 
 - Read video links from more detail pages, including deferred media, episode buttons, structured JSON and plain URL lists.

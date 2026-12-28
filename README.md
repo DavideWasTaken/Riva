@@ -7,6 +7,7 @@
   <img alt="iOS, iPadOS and macOS 26 or later" src="https://img.shields.io/badge/iOS%20%C2%B7%20iPadOS%20%C2%B7%20macOS-26%2B-162230">
   <img alt="SwiftUI and AVKit" src="https://img.shields.io/badge/SwiftUI-AVKit-83e4cb">
   <img alt="English and Italian" src="https://img.shields.io/badge/EN-IT-ffbd97">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-83e4cb"></a>
 </p>
 
 **Riva** brings your playlists, movies and series together on iPhone, iPad and Mac. Search across your sources, save a title for later or pick up an episode where you left off. Your library lives on your device. You don’t need a Riva account or a server to run the app.
@@ -66,7 +67,7 @@ A free [Personal Team](https://developer.apple.com/help/account/basics/about-you
 
 1. Tap **+** on Home. Paste up to 30 HTTPS addresses, one per line.
 2. Tap **Import** and check the channel in **Sources**. Pull down to refresh it.
-3. Return to **Home** to browse the grid. Pick a movie or choose a season and episode. Riva remembers your position on this device.
+3. Return to **Home**, pick a movie or episode and tap **Play**. Riva remembers your position on this device.
 
 | If you have | Add |
 | --- | --- |
@@ -74,16 +75,18 @@ A free [Personal Team](https://developer.apple.com/help/account/basics/about-you
 | A playlist | An extended M3U playlist or a text list of HTTPS addresses |
 | A movie or series catalog | A JSON index or supported HTML page with links, posters or episode data |
 
-Use sources you have permission to access. Sign-in pages, JavaScript-only players and protected streams may be unavailable. The [source guide](docs/sources.md) includes sample JSON, episode formats and import limits.
+Riva can also play some videos that a site adds with JavaScript. If the page provides a compatible video link, playback starts in the same native player. Sites that require sign-in or interaction may be unavailable.
+
+Use sources you have permission to access. The [source guide](docs/sources.md) includes sample JSON, episode formats and import limits.
 
 ## Privacy
 
 Riva stores your catalog, bookmarks and viewing progress locally. It has no analytics or advertising SDK. Importing and playing a title contacts the servers that host its catalog, artwork and video. Search terms of two or more characters can also go to supported search forms on your sources.
 
-Use trusted sources and avoid URLs that contain credentials or long-lived tokens. [Read about requests, storage and backups](docs/architecture.md#privacy).
+Importing a catalog and opening a title leave website scripts inactive. After you tap **Play**, Riva may briefly run the page in a temporary WebKit session to find a video link. The page can contact third parties. Use trusted sources and avoid URLs that contain credentials or long-lived tokens. [Read about requests, storage and backups](docs/architecture.md#privacy).
 
 ## Development
 
-Riva uses SwiftUI for navigation, WebKit to parse supported catalogs, and AVKit for playback. The Mac app runs through Mac Catalyst. Choose English, Italian or the system language under **Sources → Language**.
+Riva uses SwiftUI for navigation, WebKit for catalog parsing and video discovery, and AVKit for playback. The Mac app runs through Mac Catalyst. Choose English, Italian or the system language under **Sources → Language**.
 
-[Architecture](docs/architecture.md) · [Build and test](docs/testing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Architecture](docs/architecture.md) · [Build and test](docs/testing.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)

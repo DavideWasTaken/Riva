@@ -51,6 +51,11 @@ final class Reader {
     func read(_ raw: String, detail: Bool = false) async throws -> IndexPage {
         guard let u = webURL(raw) else { throw SourceError.invalid }
         if ["mp4","m4v","mov","m3u8"].contains(u.pathExtension.lowercased()) { return media(u) }
+        #if DEBUG && targetEnvironment(simulator)
+        if WebVideoProbe.testing {
+            return try await parse(WebVideoProbe.fixture(for:u),target:u,detail:detail)
+        }
+        #endif
         let (target,body) = try await Self.fetch(u,session:session)
         guard let text = body else { return media(target) }
         return try await parse(text, target:target, detail:detail)
@@ -103,12 +108,35 @@ final class Reader {
             if item.image.isEmpty { item.image = same.image }
             if item.summary.isEmpty { item.summary = same.summary }
         }
-        guard !item.links.isEmpty || !item.episodes.isEmpty else { throw SourceError.unsupported }
+        // An HTML title can create its video only after JavaScript runs.
+        // Leave the page inert until the user actually taps Play.
+        guard !item.links.isEmpty || !item.episodes.isEmpty || WebVideoProbe.page(item.url) != nil
+        else { throw SourceError.unsupported }
         return item
     }
 
-    func playURL(_ paths: [String]) async throws -> URL {
-        try await Self.resolve(paths) { try await self.read($0,detail:true) }
+    func playURL(_ paths: [String], titlePage: String? = nil) async throws -> URL {
+        var pages = [URL]()
+        do {
+            return try await Self.resolve(paths) { path in
+                let page = try await self.read(path,detail:true)
+                if page.mediaURL == nil, page.streams.isEmpty, page.episodes.isEmpty,
+                   let url = WebVideoProbe.page(path) { pages.append(url) }
+                return page
+            }
+        } catch SourceError.unsupported {
+            if let raw = titlePage, let url = WebVideoProbe.page(raw), !pages.contains(url) {
+                pages.append(url)
+            }
+        }
+        // Try the selected embed before its parent. Never render an unrelated
+        // title or silently switch episodes on failure.
+        for url in pages.prefix(2) {
+            try Task.checkCancellation()
+            do { return try await WebVideoProbe(page:url).resolve() }
+            catch SourceError.unsupported { continue }
+        }
+        throw SourceError.unsupported
     }
 
     // Visit only candidates for the selected title. A page that links back to

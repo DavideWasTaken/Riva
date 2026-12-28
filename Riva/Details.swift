@@ -14,7 +14,8 @@ struct Details: View {
     @State var film: Film
     @State private var season = 1
     @State private var loading = true
-    @State private var resolving = false
+    @State private var request: Task<Void,Never>?
+    private var resolving: Bool { request != nil }
     @State private var issue: (error: Error, retry: Retry)?
     @State private var playing: Playback?
     var l: Language { store.language }
@@ -55,14 +56,21 @@ struct Details: View {
                                     }
                                 }.buttonStyle(.glass)
                                 Spacer()
-                            } else if !film.links.isEmpty || !film.episodes.isEmpty {
+                            } else if resolving {
+                                Button { cancelPlayback() } label: {
+                                    HStack {
+                                        ProgressView()
+                                        Text(l("Annulla","Cancel")).font(.headline)
+                                    }.frame(maxWidth:.infinity,minHeight:31)
+                                }.buttonStyle(.glass).controlSize(.large)
+                            } else {
                                 Button { start(resume) } label: {
                                     HStack {
-                                        if resolving { ProgressView() } else { Image(systemName:"play.fill") }
+                                        Image(systemName:"play.fill")
                                         Text(actionTitle).font(.headline)
                                     }.frame(maxWidth:.infinity,minHeight:31)
                                 }.buttonStyle(.glassProminent).tint(.lagoon).foregroundStyle(.black)
-                                    .controlSize(.large).disabled(resolving)
+                                    .controlSize(.large)
                             }
                             Bookmark(film:film)
                         }
@@ -75,9 +83,10 @@ struct Details: View {
         }
         .ignoresSafeArea(edges:.top).background(Color.ink.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task { if loading { await load() } }
+        .onDisappear { cancelPlayback() }
         .fullScreenCover(item:$playing) { play in
-            PlayerScreen(film:film,play:play)
+            PlayerScreen(film:film,play:play) { playing = nil }
         }
     }
 
@@ -132,15 +141,19 @@ struct Details: View {
             if !Task.isCancelled { issue = (error, .load) }
         }
     }
+    private func cancelPlayback() {
+        request?.cancel()
+        request = nil
+    }
     private func start(_ part:Episode?,_ chosen:String? = nil) {
         guard !loading, !resolving else { return }
-        resolving = true
         issue = nil
-        Task {
-            defer { resolving = false }
-            let paths = chosen.map { [$0] } ?? part?.links ?? film.links
+        let paths = chosen.map { [$0] } ?? part?.links ?? film.links
+        request = Task {
+            defer { if !Task.isCancelled { request = nil } }
             do {
-                let url = try await store.reader.playURL(paths)
+                let url = try await store.reader.playURL(paths, titlePage:part == nil && chosen == nil ? film.url : nil)
+                try Task.checkCancellation()
                 playing = Playback(url:url,episode:part)
             } catch {
                 if !Task.isCancelled { issue = (error, .play(part, chosen)) }
@@ -151,16 +164,26 @@ struct Details: View {
 
 struct PlayerScreen: View {
     @EnvironmentObject var store: Library
-    @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var phase
     let film: Film
     let play: Playback
+    let close: () -> Void
     @State private var player: AVPlayer
     @State private var failed = false
-    init(film: Film, play: Playback) {
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var advancing = false
+    #endif
+    init(film: Film, play: Playback, close: @escaping () -> Void) {
         self.film = film
         self.play = play
-        _player = State(initialValue:AVPlayer(url:play.url))
+        self.close = close
+        var url = play.url
+        #if DEBUG && targetEnvironment(simulator)
+        if WebVideoProbe.testing, url.absoluteString == "https://media.example.org/fixture.mp4" {
+            url = URL.documentsDirectory.appendingPathComponent("riva-test-playback.mp4")
+        }
+        #endif
+        _player = State(initialValue:AVPlayer(url:url))
     }
     var body: some View {
         ZStack(alignment:.topTrailing) {
@@ -171,10 +194,13 @@ struct PlayerScreen: View {
                                        systemImage:"exclamationmark.triangle",
                                        description:Text(store.language("Prova un’altra sorgente.","Try another source.")))
             }
-            Button { dismiss() } label: {
+            Button { player.pause(); close() } label: {
                 Image(systemName:"xmark").frame(width:28,height:30)
             }.buttonBorderShape(.circle).buttonStyle(.glass).padding(18)
                 .accessibilityLabel(store.language("Chiudi","Close"))
+                #if DEBUG && targetEnvironment(simulator)
+                .accessibilityIdentifier(advancing ? "native.playing" : "native.close")
+                #endif
         }
         .task {
             try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.moviePlayback)
@@ -190,6 +216,11 @@ struct PlayerScreen: View {
                     failed = true
                     break
                 }
+                #if DEBUG && targetEnvironment(simulator)
+                if WebVideoProbe.testing && player.currentItem?.status == .readyToPlay && player.currentTime().seconds > 0.3 {
+                    advancing = true
+                }
+                #endif
                 ticks += 1
                 if ticks % 10 == 0 { record() }
             }
@@ -241,6 +272,21 @@ func storeCheck(store:Library) async {
             write("FAIL migration"); return
         }
         let direct = site.appendingPathComponent("film.mp4")
+        let pageURL = site.appendingPathComponent("watch")
+        guard WebVideoProbe.page(direct.absoluteString) == nil,
+              WebVideoProbe.page("https://media.example.org/tv.m3u") == nil,
+              !WebVideoProbe.permits(URL(string:"file:///example"),mainFrame:true),
+              !WebVideoProbe.permits(URL(string:"about:blank"),mainFrame:true),
+              !WebVideoProbe.permits(URL(string:"http://media.example.org/"),mainFrame:true),
+              WebVideoProbe.permits(site,mainFrame:true) else {
+            write("FAIL web destinations"); return
+        }
+        let dynamic = try await store.reader.expand(Film(title:"Fixture",url:pageURL.absoluteString))
+        guard dynamic.links.isEmpty, dynamic.episodes.isEmpty else { write("FAIL inert import"); return }
+        let media = try await store.reader.playURL(dynamic.links,titlePage:dynamic.url)
+        guard media.absoluteString == "https://media.example.org/fixture.mp4" else {
+            write("FAIL dynamic playback URL"); return
+        }
         let resolved = try await store.reader.playURL([direct.absoluteString])
         guard resolved == direct else { write("FAIL direct URL"); return }
         let nested = try await store.reader.parse("""
