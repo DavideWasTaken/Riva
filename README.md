@@ -67,7 +67,7 @@ A free [Personal Team](https://developer.apple.com/help/account/basics/about-you
 
 1. Tap **+** on Home. Paste up to 30 HTTPS addresses, one per line.
 2. Tap **Import** and check the channel in **Sources**. Pull down to refresh it.
-3. Return to **Home**, pick a movie or episode and tap **Play**. Riva remembers your position on this device.
+3. Return to **Home**, pick a movie or episode and tap **Play**. Riva remembers your position for native playback on this device.
 
 | If you have | Add |
 | --- | --- |
@@ -75,7 +75,9 @@ A free [Personal Team](https://developer.apple.com/help/account/basics/about-you
 | A playlist | An extended M3U playlist or a text list of HTTPS addresses |
 | A movie or series catalog | A JSON index or supported HTML page with links, posters or episode data |
 
-Riva can also play some videos that a site adds with JavaScript. If the page provides a compatible video link, playback starts in the same native player. Sites that require sign-in or interaction may be unavailable.
+Riva can also play some videos that a site adds with JavaScript. By default, Riva tries the native player first. If a recognized embedded player is available, **Open player** lets you interact with it inside Riva. You may need to tap Play again. External players can show ads.
+
+Open a channel in **Sources** to choose **Automatic**, **Native only** or **Embedded**. Use the stack icon to switch servers when a title or episode offers multiple links. **Continue watching** shows unfinished titles with saved progress. Compatible embedded videos can also save progress. **Autoplay next episode** is enabled by default and can be turned off in **Sources**.
 
 Use sources you have permission to access. The [source guide](docs/sources.md) includes sample JSON, episode formats and import limits.
 

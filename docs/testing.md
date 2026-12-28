@@ -28,10 +28,16 @@ bash scripts/build.sh mac
 - On a fresh iPhone install, launch offline. Check for a short centered message, **+** at the top right and the bottom tabs. Tap **+**, then close the import sheet and confirm the message remains visible.
 - Open **Sources**. Check that the channel list and preferences are available and the privacy panel is gone.
 - Tap **Search** with an empty library and again after importing titles. Check that you can tap the search field and type without scrolling, including when you leave the tab and return.
+- Open a channel in **Sources**, choose a title and save it. Back should show that channel once, then the list of sources. Repeat with a second channel and change its preferred player. Check that the first channel keeps its original preference.
+- Test two search endpoints with one unavailable. Confirm that local matches stay visible and **Retry** works. An empty successful search should produce a different message.
+- Compare two cards that resolve to one HTML document and an unrelated title with the same name. The confirmed pair should share bookmarks and progress. The unrelated title should remain independent.
 - Go online and import an authorized direct MP4 and a supported catalog. Check that the Home grid replaces the message and contains only titles from those sources.
 - Play a video, close it partway through and reopen it to check resume. Use an imported series with multiple seasons to test season selection.
+- Switch servers in a multi-link episode. Verify the episode and position stay the same. Let the episode finish, cancel the countdown, then test automatic progression across a season boundary. Repeat with autoplay disabled.
 - Use a test page that creates an HTML5 video with an HTTPS URL in JavaScript. Check that the script stays inactive during import and when opening the title. Tap **Play** and confirm that the video opens in the native player, with no browser or duplicate audio. Check that resume still works.
-- Try a test page that requires a click to create its video. Confirm that lookup ends with a playback error, without clicking the page or opening pop-ups. Check that temporary cookies do not reach the media request or a new session.
+- Use a labeled fullscreen test frame with a video that waits for a tap. Verify that **Open player** appears only after native lookup fails, and that the video stays paused until you tap its control. Check that only the player is visible and the close button works.
+- Repeat with an iframe using a deferred source and a clearly labeled play button that creates the video on demand. Verify that the player waits for your tap and that a compatible video resumes from its saved position.
+- Add a trailer and test links that try to open new windows or navigate the parent and child. Confirm that the selected player remains in place. Simulate a denied response and a verification challenge and confirm that the player stays closed. Check that temporary cookies do not reach the media request or a new session.
 - Save and remove a title. Switch the app between Italian, English and System. Quit and reopen.
 - Refresh in airplane mode. Confirm that cached titles remain available and failed sources are marked.
 - Remove all channels. Confirm the centered message returns on Home.

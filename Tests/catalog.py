@@ -24,6 +24,8 @@ with sync_playwright() as runtime:
         if isinstance(data,(dict,list)):
             data=json.dumps(data)
         return json.loads(page.evaluate("args => catalog(...args)", [data,base,mode]))
+    check("verification page", parse('<form id="challenge-form"></form>').get('verification'))
+    check("background check is not a gate", not parse('<script src="/challenge-platform/run"></script><h1>Title</h1>').get('verification'))
     r = parse("""<nav><a href="/film/nav">Ignore</a></nav>
     <a class="ads" href="/film/ad">Ad</a>
     <article><a href="/film/title"><img data-src="/a.jpg" alt="The Bay"></a></article>
@@ -79,6 +81,83 @@ with sync_playwright() as runtime:
     check("skip ads and non-media attributes",not r["streams"])
     r=parse('<iframe src="/"></iframe><video src="/"></video>',"detail")
     check("HTML self-reference is not media",not r["streams"])
+    r=parse('<div class="item"><a href="/movies/">Movies</a><a href="/series">Shows</a><a href="/film/the-bay">The Bay</a></div>')
+    check("section menus are not titles",[x["title"] for x in r["items"]]==["The Bay"])
+    r=parse('<picture><source type="video/mp4" src="/poster.mp4"></picture><video><source data-lazy-src="/one.mp4?token=1"></video><video data-original="/two.mov"></video>',"detail")
+    check("lazy video and picture separation",r["streams"]==[video+"?token=1",base+"two.mov"])
+    r=parse('<source type="application/vnd.apple.mpegurl" src="/manifest"><video hidden src="/clip.mp4"></video><object type="video/mp4" data="/media"></object>',"detail")
+    check("explicit extensionless sources",r["streams"]==[base+"manifest",base+"media"])
+    r=parse('<script type="application/ld+json">{"@type":"Movie","video":[{"name":"Trailer","contentUrl":"teaser.mp4"},{"contentUrl":"one.mp4"}]}</script>',"detail")
+    check("structured video arrays",r["streams"]==[video])
+    r=parse('<script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"@type":"Movie","contentUrl":"other.mp4"}]}</script>',"detail")
+    check("related structured titles are not playback links",not r["streams"])
+    r=parse("""<video data-setup='{"sources":[{"src":"/one.mp4"}]}'></video>
+        <div data-sources='[{"file":"two.m3u8"}]'></div>
+        <script type="application/json" id="player-config">{"sources":[{"url":"three.mov"}]}</script>
+        <script type="application/json">{"file":"unrelated.mp4"}</script>
+        <div data-player='{"src":"javascript:alert(1)"}'></div>""","detail")
+    check("explicit JSON player records only",r["streams"]==[video,base+"two.m3u8",base+"three.mov"])
+    r=parse('<meta property="og:video" content="/embed/1"><meta name="twitter:player:stream" content="/one.mp4"><link itemprop="contentUrl" href="/poster.png">',"detail")
+    check("direct media before player pages",r["streams"]==[video,base+"embed/1"])
+    r=parse('<iframe data-lazy-src="//player.example.org/1"></iframe><iframe data-original="/embed/2"></iframe><iframe src="/help?go=/player/"></iframe>',"detail")
+    check("lazy embeds and misleading query parameters",r["streams"]==["https://player.example.org/1",base+"embed/2"])
+    r=parse('<button data-embed="/embed/1"></button><a data-video-url="/one.mp4"></a><a type="video/mp4" href="/file/2"></a>',"detail")
+    check("alternate player attributes and explicit video type",r["streams"]==[video,base+"embed/1",base+"file/2"])
+    r=parse('<a href="/info?poster=one.mp4">640x360</a><a href="/info?ref=S01E01">Info</a><a href="/about?file=one.mp4">About</a>',"detail")
+    check("dimensions and queries are not episode or media indicators",not r["episodes"] and not r["streams"])
+    r=parse('<div class="trailer"><video src="/one.mp4"></video></div><video src="/ads/clip.mp4"></video><div class="related"><a href="/two.mov">1x02</a></div><video src="https://dev.local./three.mp4"></video>',"detail")
+    check("avoid trailers, ads, related episodes and local hosts",not r["streams"] and not r["episodes"])
+    opaque = 'https://cdn.example.net/abc/1?mode=inline'
+    frame = f'<iframe allowfullscreen title="Video player for Blue" src="{opaque}"></iframe>'
+    wrapper = '<div class="player-embed"><div class="ratio">' + frame + '</div></div>'
+    r=parse(wrapper,"detail")
+    check("opaque URL scoped to its document",r.get("embeddedPage")==opaque and not r["streams"] and not r["items"])
+    check("no frame during catalog import",not parse(wrapper).get("embeddedPage"))
+    check("unlabelled frame stays excluded",not parse(frame,"detail").get("embeddedPage"))
+    check("ambiguous players stay excluded",not parse(wrapper*2,"detail").get("embeddedPage"))
+    check("keep only a clearly marked player",parse(wrapper+'<div class="ads">'+wrapper+'</div>',"detail").get("embeddedPage")==opaque)
+    for reason,fragment in [
+        ("hidden",'<div hidden>'+wrapper+'</div>'),
+        ("hidden wrapper",'<div style="display: none">'+wrapper+'</div>'),
+        ("sponsored",'<aside>'+wrapper+'</aside>'),
+        ("ad path",wrapper.replace('/abc/','/ads/')),
+        ("no fullscreen",wrapper.replace('allowfullscreen','')),
+        ("trailer",wrapper.replace('Blue','Trailer')),
+        ("insecure",wrapper.replace('https://','http://')),
+        ("credentials",wrapper.replace('cdn.example.net','user@cdn.example.net')),
+        ("local",wrapper.replace('cdn.example.net','127.0.0.1')),
+        ("tracking pixel",wrapper.replace('allowfullscreen','allowfullscreen width="1"')),
+        ("inline content",wrapper.replace('allowfullscreen','allowfullscreen srcdoc="unrelated"'))]:
+        r=parse(fragment,"detail")
+        check("reject "+reason+" frame",not r.get('embeddedPage') and not r["streams"])
+    r=parse(wrapper+'<video src="/one.mp4"></video>',"detail")
+    check("prefer visible direct video",r["streams"]==[video] and not r.get("embeddedPage"))
+    selfMedia = '<script type="application/ld+json">{"@type":"VideoObject","name":"Blue","url":"/","contentUrl":"/"}</script>'
+    r=parse(selfMedia+wrapper,"detail")
+    check("self reference keeps the parent player",r.get("embeddedPage")==opaque and not r["streams"] and not r["items"][0]["links"])
+    r=parse(f'<meta property="og:video" content="{opaque}">'+wrapper,"detail")
+    check("frame metadata is not standalone media",r.get("embeddedPage")==opaque and not r["streams"])
+    listed=wrapper.replace("/abc/","/player/")
+    r=parse(listed,"detail")
+    check("labeled iframe with player path stays in its parent",r.get("embeddedPage")==opaque.replace("/abc/","/player/") and not r["streams"])
+    lazy=wrapper.replace("allowfullscreen",'allow="autoplay; fullscreen"').replace("src=",'src="about:blank" data-src=')
+    r=parse(lazy,"detail")
+    check("lazy fullscreen attribute",r.get("embeddedPage")==opaque and r.get("deferredFrame") and not r["streams"])
+    check("ordinary frame is not deferred",not parse(wrapper,"detail").get("deferredFrame"))
+    check("fullscreen denied",not parse(lazy.replace('fullscreen',"fullscreen 'none'"),"detail").get("embeddedPage"))
+    check("episode selection stays explicit",not parse(wrapper+'<a data-episode="2" href="ep.mov">Part</a>',"detail").get("embeddedPage"))
+    secondary = '<iframe allowfullscreen title="Other" src="https://clips.example.net/embed/2"></iframe>'
+    trailer = secondary.replace("Other","Trailer")
+    r=parse(wrapper+'<div class="modal">'+trailer+'</div>',"detail")
+    check("trailer in a modal cannot replace the main player",r.get("embeddedPage")==opaque and not r["streams"])
+    check("standalone trailer is not the title",not parse(trailer,"detail")["streams"])
+    for pair in (wrapper+secondary,secondary+wrapper):
+        r=parse(pair,"detail")
+        check("primary player wins over an unrelated embed",r.get("embeddedPage")==opaque and not r["streams"])
+    r=parse(wrapper+secondary+'<meta property="og:video" content="https://clips.example.net/embed/2">',"detail")
+    check("secondary frame metadata does not override the player",r.get("embeddedPage")==opaque and not r["streams"])
+    r=parse(wrapper+'<iframe src="/one.mp4"></iframe>',"detail")
+    check("direct media still preferred over an opaque iframe",r["streams"]==[video] and not r.get("embeddedPage"))
     check("M3U",parse('#EXTM3U\n#EXTINF:-1,Station\n'+video)['items'][0]['title']=='Station')
     check("HLS",parse('#EXTM3U\n#EXT-X-TARGETDURATION:5\n')['streams']==[base])
     check("extensionless manifest",parse('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=400000\nlow.m3u8\n',"detail")["mediaURL"]==base)

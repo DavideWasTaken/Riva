@@ -43,6 +43,24 @@ Each import accepts 30 addresses. Each channel reads up to 12 pages and keeps up
 
 Riva checks static links first. For an HTTPS page without a compatible link, tapping **Play** lets Riva briefly run the page’s scripts in the background. If a standard HTML5 video element exposes a playable HTTPS URL, AVPlayer opens it and tracks your progress.
 
+When a page contains a clearly labeled fullscreen player and a separate trailer, Riva checks the main player in the original page. **Retry** refreshes a title that had only an embedded player, since its address can change. If the refreshed page offers episodes, choose one to continue.
+
+If that player loads without a compatible video link or loads on demand, **Open player** displays the player inside Riva. Tap its own play control if needed. The player can load third-party content and show ads. Exit with the close button. A standard HTML5 video with an observable duration and seekable position can resume on the next visit. Riva does not offer this option after a denied request, sign-in challenge or detected protected media.
+
+Set **Preferred player** in a channel. **Automatic** tries native playback first. **Native only** hides the interactive player option. **Embedded** opens the selected frame when available after you request playback. Direct links still use AVPlayer. Use the stack icon to choose a different link for the same title or episode.
+
+For series with indexed episodes, Riva offers the next episode after the current one ends. The default five-second countdown can be cancelled. Turn off **Autoplay next episode** under **Sources** to advance manually. Some players still need a tap to start each video.
+
+## Checking a channel
+
+Open **Sources**, choose a channel and expand **Diagnostics**. **Refresh and check** repeats the catalog import on the device. It can contact catalog servers and linked pages without starting playback. A previous version may have recorded only that a refresh failed. Refresh once to capture the reason. A successful catalog import does not verify any individual video.
+
+If DNS returns a local or reserved address, Riva stops that request. This result alone cannot identify the cause. Check that the source address is current and belongs to a provider you trust.
+
+The channel dot reflects catalog refresh status. Green indicates success, orange a partial result, red a failure and gray an untested channel. A failed search can still return cached and partial results.
+
+Opening titles lets Riva compare their final page addresses. **Refresh and check** also compares up to two pairs of similar HTML cards using HTTPS HEAD requests. Riva groups confirmed matches in the library view and retains the card with artwork when possible. The original source records stay intact.
+
 ## When playback fails
 
 The catalog and video may come from different servers. A title can have artwork even when its video is unavailable. Static lookup checks up to four alternatives per page, with at most eight page requests across three levels. Use **Sources** on the title or episode to choose another link when available.

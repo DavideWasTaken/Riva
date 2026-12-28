@@ -32,7 +32,7 @@ struct Root: View {
             }
             Tab(l("Salvati","Saved"),systemImage:"bookmark.fill",value:1) {
                 NavigationStack {
-                    CollectionGrid(items:library.shelf.saved, empty:l("Salva un titolo con il segnalibro.","Use the bookmark to save a title."))
+                    CollectionGrid(items:library.uniqueFilms(library.shelf.saved), empty:l("Salva un titolo con il segnalibro.","Use the bookmark to save a title."))
                         .navigationTitle(l("Salvati","Saved"))
                         .navigationDestination(for:Film.self) { Details(film:$0) }
                 }
@@ -40,6 +40,7 @@ struct Root: View {
             Tab(l("Sorgenti","Sources"),systemImage:"square.stack.3d.up.fill",value:2) {
                 NavigationStack {
                     Sources(adding:$adding)
+                        .navigationDestination(for:SourceRoute.self) { SourceCatalog(id:$0.id) }
                         .navigationDestination(for:Film.self) { Details(film:$0) }
                 }
             }
@@ -70,9 +71,11 @@ struct Root: View {
 
 struct Artwork: View {
     let film: Film
+    @State private var approved: URL?
     var body: some View {
+        let target = webURL(film.image)
         Color.ink.overlay {
-            AsyncImage(url:webURL(film.image)) { phase in
+            AsyncImage(url:approved == target ? approved : nil) { phase in
                 if let image = phase.image {
                     image.resizable().scaledToFill()
                 } else {
@@ -83,13 +86,21 @@ struct Artwork: View {
                 }
             }
         }.clipped().accessibilityHidden(true)
+        .task(id:target) {
+            approved = nil
+            guard let target else { return }
+            do {
+                try await Destination.check(target)
+                if !Task.isCancelled { approved = target }
+            } catch { /* Leave the placeholder in place. */ }
+        }
     }
 }
 
 struct Bookmark: View {
     @EnvironmentObject var store: Library
     let film: Film
-    var saved: Bool { store.shelf.saved.contains { $0.id == film.id } }
+    var saved: Bool { store.isSaved(film) }
     var body: some View {
         Button {
             withAnimation { store.toggle(film) }
@@ -109,24 +120,18 @@ struct Home: View {
     var l: Language { store.language }
 
     var body: some View {
-        let films = store.films
+        let unfinished = store.recent.map(\.film).filter { $0.channelID != nil }
+        let active = Set(unfinished.map(\.id))
+        let catalog = store.films.filter { !active.contains($0.id) }
+        let films = unfinished + catalog
         Group {
             if films.isEmpty {
-                VStack(spacing:8) {
-                    Text(l("La tua libreria è vuota","Your library is empty"))
-                        .font(.title3.weight(.semibold))
-                    Text(l("Tocca + in alto a destra per aggiungere una sorgente.",
-                           "Tap + in the top right to add a source."))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineSpacing(2)
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth:270)
-                .padding(.horizontal,24)
-                .frame(maxWidth:.infinity, maxHeight:.infinity)
+                emptyLibrary
             } else {
                 let mixed = films.contains(where:\.isShow) && films.contains { !$0.isShow }
+                let filter = mixed ? category : 0
+                let recent = filtered(unfinished, by:filter)
+                let remaining = filtered(catalog, by:filter)
                 ScrollView {
                     if mixed {
                         Picker(l("Tipo","Type"), selection:$category) {
@@ -135,7 +140,16 @@ struct Home: View {
                             Text(l("Serie","Series")).tag(2)
                         }.pickerStyle(.segmented).padding(.horizontal,16).padding(.top,8)
                     }
-                    PosterGrid(items:ordered(films, filter:mixed ? category : 0))
+                    if !recent.isEmpty {
+                        sectionHeading(l("Continua a guardare","Continue watching"))
+                        ScrollView(.horizontal) {
+                            LazyHStack(alignment:.top,spacing:14) {
+                                ForEach(recent) { film in Tile(film:film).frame(width:118) }
+                            }.padding(.horizontal,16)
+                        }.scrollIndicators(.hidden)
+                        if !remaining.isEmpty { sectionHeading(l("Catalogo","Catalog")) }
+                    }
+                    if !remaining.isEmpty { PosterGrid(items:remaining) }
                 }
                 .refreshable { await store.refresh(store.shelf.channels.map(\.id)) }
             }
@@ -155,13 +169,42 @@ struct Home: View {
         .onChange(of:films.isEmpty) { if films.isEmpty { category = 0 } }
     }
 
-    // Put unfinished titles first without adding a duplicate shelf.
-    private func ordered(_ films:[Film], filter:Int) -> [Film] {
-        let selected = films.filter { filter == 0 || ($0.isShow ? filter == 2 : filter == 1) }
-        let byID = Dictionary(uniqueKeysWithValues:selected.map { ($0.id, $0) })
-        let recent = store.recent.compactMap { byID[$0.film.id] }
-        let active = Set(recent.map(\.id))
-        return recent + selected.filter { !active.contains($0.id) }
+    private func filtered(_ films:[Film], by filter:Int) -> [Film] {
+        films.filter { filter == 0 || ($0.isShow ? filter == 2 : filter == 1) }
+    }
+
+    private func sectionHeading(_ title:String) -> some View {
+        Text(title).font(.headline).frame(maxWidth:.infinity,alignment:.leading)
+            .padding(.horizontal,16).padding(.top,12).accessibilityAddTraits(.isHeader)
+    }
+
+    private var emptyLibrary: some View {
+        let channels = store.shelf.channels
+        return VStack(spacing:8) {
+            if !store.busy.isEmpty {
+                ProgressView(l("Aggiornamento in corso…","Updating…"))
+            } else if channels.isEmpty {
+                Text(l("La tua libreria è vuota","Your library is empty"))
+                Text(l("Tocca + in alto a destra per aggiungere una sorgente.",
+                       "Tap + in the top right to add a source."))
+                    .font(.subheadline).foregroundStyle(.secondary).lineSpacing(2)
+            } else if channels.contains(where:{ !$0.failed && !$0.searches.isEmpty }) {
+                Text(l("Cerca un titolo","Search for a title"))
+                Text(l("Usa Cerca per trovare film e serie nelle tue sorgenti.",
+                       "Use Search to find movies and shows in your sources."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Text(l("Nessun titolo disponibile","No titles available"))
+                Button(l("Riprova","Retry")) {
+                    Task { await store.refresh(channels.map(\.id)) }
+                }.font(.subheadline).buttonStyle(.glass)
+            }
+        }
+        .font(.title3.weight(.semibold))
+        .multilineTextAlignment(.center)
+        .frame(maxWidth:270)
+        .padding(.horizontal,24)
+        .frame(maxWidth:.infinity,maxHeight:.infinity)
     }
 }
 
@@ -173,7 +216,7 @@ struct Tile: View {
             VStack(alignment:.leading,spacing:7) {
                 Artwork(film:film).aspectRatio(0.71,contentMode:.fit)
                     .overlay(alignment:.bottom) {
-                        if let mark = store.shelf.history[film.id] {
+                        if let mark = store.marker(for:film) {
                             ProgressView(value:mark.progress).tint(.lagoon).padding(10)
                         }
                     }

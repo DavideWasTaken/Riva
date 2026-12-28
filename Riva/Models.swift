@@ -1,5 +1,20 @@
 import Foundation
 
+enum PlayerPreference: String, Codable, Hashable, CaseIterable {
+    case automatic, native, embedded
+}
+
+struct SearchOutcome {
+    var items: [Film] = []
+    var failed = 0
+    var attempted = 0
+
+    mutating func add(_ batch: [Film]?) {
+        attempted += 1
+        if let batch { items += batch } else { failed += 1 }
+    }
+}
+
 enum Language: String, CaseIterable {
     case system, it, en
     static var initial: String {
@@ -25,9 +40,24 @@ struct Film: Codable, Identifiable, Hashable {
     var series = false
     var links: [String] = []
     var episodes: [Episode] = []
+    // View context only. Avoid copying a channel's import URL into bookmarks.
+    var channelID: String?
+    var channelToken: UUID?
+    private enum CodingKeys: String, CodingKey { case title, url, image, summary, series, links, episodes, channelToken }
     var id: String { url.isEmpty ? (links.first ?? title) : url }
     var source: String { URL(string: id)?.host ?? "Web" }
     var isShow: Bool { series || !episodes.isEmpty }
+    func next(after part: Episode?) -> Episode? {
+        guard let part, episodes.contains(where:{ $0.id == part.id }) else { return nil }
+        return episodes.filter { ($0.season,$0.number) > (part.season,part.number) && !$0.links.isEmpty }
+            .min { ($0.season,$0.number) < ($1.season,$1.number) }
+    }
+
+    func assigned(to channel: String) -> Film {
+        var copy = self
+        copy.channelID = channel
+        return copy
+    }
 }
 struct IndexPage: Decodable {
     var items: [Film] = []
@@ -36,6 +66,10 @@ struct IndexPage: Decodable {
     var episodes: [Episode] = []
     var search = "", next = ""
     var mediaURL: String?
+    var verification: Bool?
+    var documentURL: URL?
+    var embeddedPage: String?
+    var deferredFrame: Bool?
 }
 struct Channel: Codable, Identifiable {
     var id: String
@@ -44,7 +78,30 @@ struct Channel: Codable, Identifiable {
     var failed = false
     var partial = false
     var date: Date?
+    var lastAttempt: Date?
+    var lastIssue: SourceError?
+    var player: PlayerPreference?
+    var token: UUID?
     var name: String { URL(string: id)?.host ?? id }
+
+    // Narrow the explicit duplicate check to matching HTML cards on one host.
+    // Matching names alone never establish an alias.
+    var possibleDuplicates: [Film] {
+        var groups = [String:[Film]]()
+        for film in items where film.links.isEmpty && film.episodes.isEmpty {
+            guard let url = webURL(film.url), url.query == nil, url.fragment == nil,
+                  url.pathExtension.lowercased() == "html", let host = url.host else { continue }
+            let key = [host,film.title.lowercased(),url.lastPathComponent].joined(separator:"\n")
+            groups[key,default:[]].append(film)
+        }
+        return groups.keys.sorted().compactMap { groups[$0] }.filter { $0.count == 2 }.prefix(2).flatMap { $0 }
+    }
+
+    mutating func recordFailure(_ error: Error) {
+        failed = true
+        lastAttempt = Date()
+        lastIssue = SourceError.capture(error)
+    }
 }
 struct Marker: Codable {
     var film: Film
@@ -58,6 +115,7 @@ struct Shelf: Codable {
     var channels: [Channel] = []
     var saved: [Film] = []
     var history: [String:Marker] = [:]
+    var destinations: [String:String]?
 
     static func decode(_ data: Data) throws -> Shelf {
         var shelf = try JSONDecoder().decode(Shelf.self, from: data)
@@ -72,65 +130,10 @@ struct Shelf: Codable {
         return shelf
     }
 }
-enum SourceError: Error { case invalid, oversized, unavailable, unsupported, http(Int) }
-
-extension Language {
-    func playbackError(_ error: Error) -> String {
-        // Network errors may include private URLs. Only show messages we control.
-        if let network = error as? URLError {
-            switch network.code {
-            case .notConnectedToInternet:
-                return self("Sei offline. Controlla la connessione.", "You’re offline. Check your connection.")
-            case .networkConnectionLost:
-                return self("Connessione interrotta. Riprova.", "Connection lost. Try again.")
-            case .timedOut:
-                return self("La sorgente non ha risposto in tempo.", "The source took too long to respond.")
-            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-                return self("Impossibile raggiungere la sorgente.", "Can’t reach the source.")
-            case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
-                 .serverCertificateHasBadDate, .serverCertificateNotYetValid:
-                return self("Il certificato della sorgente non è valido. Connessione interrotta.",
-                            "The source’s certificate is invalid. Connection stopped.")
-            case .secureConnectionFailed, .appTransportSecurityRequiresSecureConnection:
-                return self("Impossibile stabilire una connessione sicura con la sorgente.",
-                            "Can’t establish a secure connection to the source.")
-            default:
-                return self("Errore di connessione alla sorgente.", "Couldn’t connect to the source.")
-            }
-        }
-        guard let source = error as? SourceError else {
-            return self("Impossibile caricare il video. Riprova.", "Couldn’t load the video. Try again.")
-        }
-        switch source {
-        case .invalid:
-            return self("Il link del video non è valido.", "The video link is invalid.")
-        case .oversized:
-            return self("La pagina è troppo grande per essere letta.", "The page is too large to load.")
-        case .unavailable:
-            return self("La sorgente non è disponibile.", "The source is unavailable.")
-        case .unsupported:
-            return self("La sorgente non offre un video riproducibile direttamente.",
-                        "This source has no video available for direct playback.")
-        case .http(401):
-            return self("La sorgente richiede l’accesso (401).", "The source requires sign-in (401).")
-        case .http(403):
-            return self("La sorgente ha negato l’accesso (403).", "The source denied access (403).")
-        case .http(404), .http(410):
-            return self("Contenuto non trovato sulla sorgente.", "Content not found on the source.")
-        case .http(429):
-            return self("Troppe richieste. Riprova tra poco.", "Too many requests. Try again shortly.")
-        case .http(500...599):
-            return self("Errore del server. Riprova più tardi.", "Server error. Try again later.")
-        case .http:
-            return self("La sorgente ha restituito un errore.", "The source returned an error.")
-        }
-    }
-}
-
 func webURL(_ raw: String) -> URL? {
-    guard let u = URL(string:raw), u.scheme?.lowercased() == "https",
+    guard raw.utf8.count <= 8192, !raw.contains("\\"), let u = URL(string:raw), u.scheme?.lowercased() == "https",
           u.user == nil, u.password == nil, let h = u.host?.lowercased(),
-          h.contains("."), !h.hasSuffix(".local"), !h.hasSuffix(".localhost"),
+          h.contains("."), !h.hasSuffix("."), !h.hasSuffix(".local"), !h.hasSuffix(".localhost"),
           h.rangeOfCharacter(from:.letters) != nil, !h.contains(":") else { return nil }
     return u
 }
