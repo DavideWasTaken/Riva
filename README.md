@@ -1,5 +1,3 @@
-![Riva concept artwork with a lighthouse at sunset and a preview of the library](docs/cover.jpg)
-
 # Riva
 
 **A personal video library for iPhone, iPad and Mac.** Paste your sources, browse movies and series together, and resume the episode you started. Your device handles the catalog, search and playback. No Riva account, hosted backend or ad SDK.
@@ -13,24 +11,22 @@
 
 ## Inside the app
 
+Riva starts with an empty library. A short message appears in the center of Home until you import your first titles. Tap **+** in the top-right corner to add a source. The app comes with no videos or channels.
+
 | Screen | What you can do |
 | --- | --- |
-| Home | Browse poster shelves, choose movies or series, and continue watching. |
+| Home | Browse a grid of titles from your sources and resume watching. |
 | Search | Search the cached library and supported web forms in one place. |
 | Details | Change seasons, select an episode, choose available links and play with AVKit. |
 | Saved | Keep a bookmark on this device. |
 | Sources | Paste up to 30 addresses, refresh a channel and change the app language. |
-
-The header is concept artwork. The six silent demo clips and illustrations ship with the project so you can test the library offline. Switch them off under **Sources → Demo shorts**. They also hide after the first successful media import.
 
 ## Preview
 
 <details>
 <summary>Open the iPhone Simulator capture</summary>
 
-<p align="center"><img src="docs/Home.png" alt="The Home screen with Capo Faro, the add sources control, demo collection and Liquid Glass tabs" width="340"></p>
-
-[Simulator run](https://github.com/DavideWasTaken/Riva/actions/runs/52189638061) · The app launched, parsed a catalog and episode list in WebKit, round-tripped library data and played a bundled clip in AVPlayer.
+<p align="center"><img src="docs/Home.png" alt="Home with a short message in the center, an Add button at the top right and tabs along the bottom" width="340"></p>
 
 </details>
 
@@ -48,7 +44,7 @@ open Riva.xcodeproj
 2. On a physical iPhone, add your Apple Account in Xcode Settings, then select your team in **Riva → Signing & Capabilities**. Use a unique bundle identifier if prompted.
 3. Pair your iPhone, enable Developer Mode if prompted, select it as the destination and press **⌘R**. Keep the same bundle identifier when updating.
 
-A free [Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account) allows testing on your own device. Provisioning expires after seven days. Build and install again from Xcode to keep using it. The Mac can be off during playback.
+A free [Personal Team](https://developer.apple.com/help/account/basics/about-your-developer-account) allows testing on your own device. Check the expiration date of your provisioning profile and reinstall from Xcode when needed. The Mac can be off during playback.
 
 **Language** · The first iOS launch uses the Mac build language when it is Italian or English, with device language as a fallback. Mac Catalyst starts in System mode. Change at any time under **Sources → Language** or **Sorgenti → Lingua**. Other system languages fall back to English.
 

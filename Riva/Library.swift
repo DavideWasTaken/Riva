@@ -19,7 +19,7 @@ final class Library: ObservableObject {
         try? FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
         let path = folder.appendingPathComponent("Library.json")
         file = path
-        shelf = (try? JSONDecoder().decode(Shelf.self,from:Data(contentsOf:path))) ?? Shelf()
+        shelf = (try? Shelf.decode(Data(contentsOf:path))) ?? Shelf()
     }
 
     func save() {
@@ -31,10 +31,10 @@ final class Library: ObservableObject {
     var films: [Film] {
         let remote = shelf.channels.flatMap(\.items)
         var seen = Set<String>()
-        return remote.filter { seen.insert($0.id).inserted } + (shelf.showDemo ? Film.samples : [])
+        return remote.filter { seen.insert($0.id).inserted }
     }
     var recent: [Marker] {
-        shelf.history.values.filter { $0.time > 0 && $0.progress < 0.96 && (!$0.film.demo || shelf.showDemo) }
+        shelf.history.values.filter { $0.time > 0 && $0.progress < 0.96 }
             .sorted { $0.date > $1.date }
     }
     func toggle(_ film: Film) {
@@ -51,7 +51,6 @@ final class Library: ObservableObject {
             let item = try await reader.index(address)
             if let i = shelf.channels.firstIndex(where: { $0.id == address }) {
                 shelf.channels[i] = item
-                if shelf.showDemo && !item.items.isEmpty { shelf.showDemo = false }
             }
         } catch {
             if let i = shelf.channels.firstIndex(where: { $0.id == address }) { shelf.channels[i].failed = true }

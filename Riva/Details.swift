@@ -58,10 +58,7 @@ struct Details: View {
                             Button(l("Riprova","Retry")) { Task { await load() } }.buttonStyle(.glass)
                         }
                     }
-                    if film.demo {
-                        Text(l("Corto dimostrativo di Riva Studio. 12 secondi, senza audio.",
-                               "A Riva Studio demo short. 12 seconds, silent.")).foregroundStyle(.secondary)
-                    } else if !film.summary.isEmpty { Text(film.summary).foregroundStyle(.secondary) }
+                    if !film.summary.isEmpty { Text(film.summary).foregroundStyle(.secondary) }
                     if film.links.count > 1 { alternatives(nil) }
                     if !seasons.isEmpty { episodeList }
                 }.padding(.horizontal,20)
@@ -217,18 +214,33 @@ func storeCheck(store:Library) async {
               page.search.contains("RIVAQUERY") else { write("FAIL index");return }
         let episode = try await store.reader.parse("1x01 - https://media.example.org/film.mp4",target:site,detail:true)
         guard episode.episodes.first?.id == "S1E1" else { write("FAIL episode");return }
-        guard let example = Film.samples.first else { write("FAIL sample");return }
-        let encoded = try JSONEncoder().encode(Shelf(saved:[example]))
-        let decoded = try JSONDecoder().decode(Shelf.self,from:encoded)
-        guard decoded.saved.first == example else { write("FAIL persistence");return }
-        let local = try await store.reader.playURL(example.id)
+        guard let example = page.items.first,
+              !store.films.contains(where:{ $0.id.hasPrefix("demo:") }),
+              !store.shelf.saved.contains(where:{ $0.id.hasPrefix("demo:") }),
+              !store.shelf.history.keys.contains(where:{ $0.hasPrefix("demo:") }),
+              !store.shelf.channels.isEmpty || store.films.isEmpty else {
+            write("FAIL initial catalog"); return
+        }
+        let old = Film(title:"Fixture",url:"demo:0")
+        let marker = Marker(film:example,time:4,duration:12)
+        let legacy = Shelf(channels:[Channel(id:site.absoluteString,items:[old,example])],
+                           saved:[example,old],history:[example.id:marker,old.id:Marker(film:old,time:1,duration:12)])
+        let decoded = try Shelf.decode(JSONEncoder().encode(legacy))
+        guard decoded.channels.first?.items == [example], decoded.saved == [example],
+              decoded.history.count == 1, decoded.history[example.id]?.time == 4 else {
+            write("FAIL migration"); return
+        }
+        let direct = site.appendingPathComponent("film.mp4")
+        let resolved = try await store.reader.playURL(direct.absoluteString)
+        guard resolved == direct else { write("FAIL direct URL"); return }
+        let local = URL.documentsDirectory.appendingPathComponent("riva-test-playback.mp4")
         let av = AVPlayer(url:local)
         av.play()
         for _ in 0..<90 {
             try await Task.sleep(for:.milliseconds(200))
             if av.currentTime().seconds > 0.6 && av.currentItem?.status == .readyToPlay {
                 av.pause()
-                write("PASS catalog episodes persistence playback")
+                write("PASS catalog episodes persistence migration playback")
                 return
             }
         }

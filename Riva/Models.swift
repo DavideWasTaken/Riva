@@ -26,23 +26,8 @@ struct Film: Codable, Identifiable, Hashable {
     var links: [String] = []
     var episodes: [Episode] = []
     var id: String { url.isEmpty ? (links.first ?? title) : url }
-    var demo: Bool { url.hasPrefix("demo:") }
-    var source: String { demo ? "Riva Studio" : URL(string: id)?.host ?? "Web" }
+    var source: String { URL(string: id)?.host ?? "Web" }
     var isShow: Bool { series || !episodes.isEmpty }
-    func type(_ l: Language) -> String { isShow ? l("Serie","Series") : l("Film","Movie") }
-    static let samples: [Film] = {
-        let titles = ["Capo Faro", "A nord", "Città rossa", "Selva", "Aurea", "Ombra"]
-        return titles.indices.map { n in
-            var f = Film(title: titles[n], url: "demo:\(n)", image: "\(n)", links: ["demo:\(n)"])
-            if n == 1 || n == 3 {
-                f.series = true
-                f.episodes = [n,n+1,n+2].enumerated().map { index, art in
-                    Episode(season: index == 2 ? 2 : 1, number: index == 1 ? 2 : 1, title: titles[art], links: ["demo:\(art)"])
-                }
-            }
-            return f
-        }
-    }()
 }
 struct IndexPage: Decodable {
     var items: [Film] = []
@@ -72,7 +57,19 @@ struct Shelf: Codable {
     var channels: [Channel] = []
     var saved: [Film] = []
     var history: [String:Marker] = [:]
-    var showDemo = true
+
+    static func decode(_ data: Data) throws -> Shelf {
+        var shelf = try JSONDecoder().decode(Shelf.self, from: data)
+        // Older versions could bookmark or resume the built-in clips.
+        func legacyClip(_ id: String) -> Bool { id.hasPrefix("demo:") }
+        shelf.channels.removeAll { legacyClip($0.id) }
+        for index in shelf.channels.indices {
+            shelf.channels[index].items.removeAll { legacyClip($0.id) }
+        }
+        shelf.saved.removeAll { legacyClip($0.id) }
+        shelf.history = shelf.history.filter { !legacyClip($0.key) && !legacyClip($0.value.film.id) }
+        return shelf
+    }
 }
 enum SourceError: Error { case invalid, oversized, unavailable, unsupported }
 

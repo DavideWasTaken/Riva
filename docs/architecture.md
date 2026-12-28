@@ -4,6 +4,8 @@
 
 ## Data flow
 
+The library starts empty. Home shows a short centered message when there are no titles. Once a channel supplies titles, a grid replaces the message and lists unfinished titles first. The app bundle contains no sample videos or posters.
+
 ```mermaid
 flowchart TD
     A["Paste URLs"] --> B["Ephemeral URLSession"]
@@ -25,9 +27,9 @@ flowchart TD
 | --- | --- |
 | [Reader.swift](../Riva/Reader.swift) | Fetches pages, follows bounded lists, parses responses, resolves a selected item. |
 | [Catalog.js](../Riva/Catalog.js) | Reads markup inside a detached template in a private WebKit content world. Only the bundled parser runs. |
-| [Models.swift](../Riva/Models.swift) | Defines the typed boundary and sample collection. |
+| [Models.swift](../Riva/Models.swift) | Defines channels, titles, episodes, bookmarks and playback markers. Filters out legacy sample entries when loading a library. |
 | [Library.swift](../Riva/Library.swift) | Saves local state, refreshes channels and searches compatible forms. |
-| [RivaApp.swift](../Riva/RivaApp.swift) | Hosts navigation, artwork, shelves and the home screen. |
+| [RivaApp.swift](../Riva/RivaApp.swift) | Hosts tab navigation, the Home grid, artwork and the add button. |
 | [Sources.swift](../Riva/Sources.swift) | Import sheet, source health, language, preferences and search. |
 | [Details.swift](../Riva/Details.swift) | Season selection, playback, alternate hosts and progress. |
 

@@ -91,7 +91,7 @@ final class Reader {
         return result
     }
     func expand(_ original: Film) async throws -> Film {
-        if original.demo || !original.episodes.isEmpty || !original.links.isEmpty { return original }
+        if !original.episodes.isEmpty || !original.links.isEmpty { return original }
         let page = try await read(original.url, detail:true)
         var item = original
         item.episodes = page.episodes
@@ -108,8 +108,6 @@ final class Reader {
         return item
     }
     func playURL(_ raw: String, depth: Int = 0) async throws -> URL {
-        if raw.hasPrefix("demo:"), let i = Int(raw.dropFirst(5)), (0..<6).contains(i),
-           let clip = Bundle.main.url(forResource:"\(i)",withExtension:"mp4",subdirectory:"Media") { return clip }
         guard let u = webURL(raw) else { throw SourceError.invalid }
         if ["mp4","mov","m4v","m3u8"].contains(u.pathExtension.lowercased()) { return u }
         guard depth < 3 else { throw SourceError.unsupported }

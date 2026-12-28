@@ -25,13 +25,18 @@ bash scripts/build.sh mac
 
 ## Device checklist
 
-- Launch with networking disabled. Open Capo Faro and play the bundled 12-second silent clip.
-- Pause after five seconds, close, reopen and confirm resume. Open A nord and change seasons.
+- On a fresh iPhone install, launch offline. Check for a short centered message, **+** at the top right and the bottom tabs. Tap **+**, then close the import sheet and confirm the message remains visible.
+- Open **Sources**. Check that the channel list and preferences are available and the privacy panel is gone.
+- Go online and import an authorized direct MP4 and a supported catalog. Check that the Home grid replaces the message and contains only titles from those sources.
+- Play a video, close it partway through and reopen it to check resume. Use an imported series with multiple seasons to test season selection.
 - Save and remove a title. Switch the app between Italian, English and System. Quit and reopen.
-- Import an authorized direct MP4 and a supported site together. Confirm the demo section hides on the first successful media import.
 - Refresh in airplane mode. Confirm that cached titles remain available and failed sources are marked.
+- Remove all channels. Confirm the centered message returns on Home.
+- For an upgrade from 0.1.0, check that imported channels, bookmarks and progress survive while old sample titles disappear from Home, Saved, search and viewing history.
 - Check dark mode, larger text, Reduce Transparency and landscape video controls.
 
 ## Simulator smoke test
 
-After building for iOS Simulator, run `bash scripts/simulator.sh` on a clean test simulator host. This installs the debug build on an available iOS 26 iPhone simulator, launches the bundled parser in WebKit, checks the episode format, round-trips JSON and waits for AVPlayer's playback clock to advance. The test hook only compiles for debug simulator builds. The CI job saves a short-lived home screen preview.
+After building for iOS Simulator, run `bash scripts/simulator.sh` on a clean simulator host. The script installs the debug build on an available iOS 26 iPhone simulator and copies [playback.mp4](../Tests/Fixtures/playback.mp4) into the app's data container. This test clip stays outside the app bundle and never appears in the library.
+
+The test runs the catalog parser in WebKit, checks episode data and library serialization, then waits for AVPlayer's playback clock to advance. The test hook only compiles for debug simulator builds. The CI job saves a short-lived Home screenshot.

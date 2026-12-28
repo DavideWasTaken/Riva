@@ -78,17 +78,9 @@ struct Sources: View {
                     Text("Italiano").tag(Language.it)
                     Text("English").tag(Language.en)
                 }
-                Toggle(l("Corti di prova","Demo shorts"),isOn:$store.shelf.showDemo)
-                    .onChange(of:store.shelf.showDemo) { store.save() }
                 Button(l("Cancella cronologia","Clear history"),role:.destructive) {
                     confirm = true
                 }.disabled(store.shelf.history.isEmpty)
-            }
-            Section {
-                Label(l("I dati restano sul dispositivo","Your library stays on this device"),systemImage:"lock")
-                Text(l("I siti ricevono le richieste di catalogo, ricerca, immagini e video. Riva non include pubblicità.",
-                       "Sources receive catalog, search, artwork and video requests. Riva has no in-app ads."))
-                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle(l("Sorgenti","Sources"))

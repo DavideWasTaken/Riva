@@ -14,7 +14,6 @@
 		A000000000000000000000CC /* RivaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000068 /* RivaApp.swift */; };
 		A000000000000000000000CD /* Sources.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000069 /* Sources.swift */; };
 		A000000000000000000000CE /* Catalog.js in Resources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000006A /* Catalog.js */; };
-		A000000000000000000000CF /* Media in Resources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000006B /* Media */; };
 		A000000000000000000000D0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000006C /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -27,7 +26,6 @@
 		A00000000000000000000068 /* RivaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RivaApp.swift; sourceTree = "<group>"; };
 		A00000000000000000000069 /* Sources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources.swift; sourceTree = "<group>"; };
 		A0000000000000000000006A /* Catalog.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Catalog.js; sourceTree = "<group>"; };
-		A0000000000000000000006B /* Media */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Media; sourceTree = "<group>"; };
 		A0000000000000000000006C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -60,7 +58,6 @@
 				A00000000000000000000068 /* RivaApp.swift */,
 				A00000000000000000000069 /* Sources.swift */,
 				A0000000000000000000006A /* Catalog.js */,
-				A0000000000000000000006B /* Media */,
 				A0000000000000000000006C /* Assets.xcassets */,
 			);
 			path = Riva;
@@ -134,7 +131,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				A000000000000000000000CE /* Catalog.js in Resources */,
-				A000000000000000000000CF /* Media in Resources */,
 				A000000000000000000000D0 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -211,9 +207,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Riva;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -222,7 +219,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = it.davidewastaken.riva;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
@@ -236,9 +233,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Riva;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -247,7 +245,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = it.davidewastaken.riva;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";

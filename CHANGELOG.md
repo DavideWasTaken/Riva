@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 · Build 3
+
+- Simplified Home on iPhone. An empty library shows a short centered message, an add button at the top right and the bottom tabs.
+- Removed the privacy panel from Sources. The [privacy guide](docs/architecture.md#privacy) explains what stays on the device and what sources receive.
+- Replaced the featured banner and poster shelves with a grid of titles from imported sources.
+- Removed sample media and the demo preference. Upgrades keep user sources, bookmarks and progress while filtering out sample entries.
+- Moved the playback test clip out of the app bundle and into the simulator test fixtures.
+
 ## 0.1.0 · Preview
 
 - Added local channel import, poster shelves, cross-source search and episode selection.
