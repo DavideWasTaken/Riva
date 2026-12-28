@@ -31,8 +31,10 @@ final class Reader {
 
     nonisolated static func fetch(_ u: URL, session: URLSession) async throws -> (URL,String?) {
         let (bytes,response) = try await session.bytes(from:u)
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse,
               let target = response.url, webURL(target.absoluteString) != nil else { throw SourceError.unavailable }
+        guard (200...299).contains(http.statusCode) else { throw SourceError.http(http.statusCode) }
         let mime = response.mimeType?.lowercased() ?? ""
         if mime.hasPrefix("video/") || mime == "application/vnd.apple.mpegurl" { return (target,nil) }
         let limit = 3_000_000
@@ -64,7 +66,7 @@ final class Reader {
     private func media(_ u: URL) -> IndexPage {
         let item = Film(title:u.deletingPathExtension().lastPathComponent.removingPercentEncoding ?? "Video",
                         url:u.absoluteString,links:[u.absoluteString])
-        return IndexPage(items:[item], streams:[u.absoluteString])
+        return IndexPage(items:[item],streams:[u.absoluteString],mediaURL:u.absoluteString)
     }
     func index(_ raw: String) async throws -> Channel {
         var result = Channel(id:raw)
@@ -101,20 +103,40 @@ final class Reader {
             if item.image.isEmpty { item.image = same.image }
             if item.summary.isEmpty { item.summary = same.summary }
         }
-        if item.links.isEmpty && item.episodes.isEmpty {
-            item.links = page.items.flatMap(\.links).filter { $0 != original.url }
-        }
         guard !item.links.isEmpty || !item.episodes.isEmpty else { throw SourceError.unsupported }
         return item
     }
-    func playURL(_ raw: String, depth: Int = 0) async throws -> URL {
-        guard let u = webURL(raw) else { throw SourceError.invalid }
-        if ["mp4","mov","m4v","m3u8"].contains(u.pathExtension.lowercased()) { return u }
-        guard depth < 3 else { throw SourceError.unsupported }
-        let page = try await read(raw,detail:true)
-        if page.streams.contains(raw) { return u }
-        guard let path = (page.streams + page.items.flatMap(\.links)).first(where: { $0 != raw })
-        else { throw SourceError.unsupported }
-        return try await playURL(path,depth:depth+1)
+
+    func playURL(_ paths: [String]) async throws -> URL {
+        try await Self.resolve(paths) { try await self.read($0,detail:true) }
+    }
+
+    // Visit only candidates for the selected title. A page that links back to
+    // itself isn't evidence of media. Only a response or a manifest can confirm it.
+    static func resolve(_ paths: [String], readPage: (String) async throws -> IndexPage) async throws -> URL {
+        var pending = paths.prefix(4).map { ($0,0) }
+        var seen = Set<URL>()
+        var failure: Error = SourceError.unsupported
+        var requests = 0
+        while !pending.isEmpty {
+            try Task.checkCancellation()
+            let (path,depth) = pending.removeFirst()
+            guard let url = webURL(path) else { failure = SourceError.invalid; continue }
+            if ["mp4","m4v","mov","m3u8"].contains(url.pathExtension.lowercased()) { return url }
+            guard depth < 3, requests < 8, seen.insert(url).inserted else { continue }
+            requests += 1
+            do {
+                let page = try await readPage(path)
+                if let media = page.mediaURL.flatMap(webURL) { return media }
+                let same = page.items.first { $0.id == path }
+                let links = page.streams.isEmpty ? same?.links ?? [] : page.streams
+                pending.insert(contentsOf:links.prefix(4).map { ($0,depth+1) },at:0)
+            } catch {
+                try Task.checkCancellation()
+                if case SourceError.unsupported = error { continue }
+                failure = error
+            }
+        }
+        throw failure
     }
 }

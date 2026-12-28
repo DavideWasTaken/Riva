@@ -35,6 +35,7 @@ struct IndexPage: Decodable {
     var streams: [String] = []
     var episodes: [Episode] = []
     var search = "", next = ""
+    var mediaURL: String?
 }
 struct Channel: Codable, Identifiable {
     var id: String
@@ -71,7 +72,60 @@ struct Shelf: Codable {
         return shelf
     }
 }
-enum SourceError: Error { case invalid, oversized, unavailable, unsupported }
+enum SourceError: Error { case invalid, oversized, unavailable, unsupported, http(Int) }
+
+extension Language {
+    func playbackError(_ error: Error) -> String {
+        // Network errors may include private URLs. Only show messages we control.
+        if let network = error as? URLError {
+            switch network.code {
+            case .notConnectedToInternet:
+                return self("Sei offline. Controlla la connessione.", "You’re offline. Check your connection.")
+            case .networkConnectionLost:
+                return self("Connessione interrotta. Riprova.", "Connection lost. Try again.")
+            case .timedOut:
+                return self("La sorgente non ha risposto in tempo.", "The source took too long to respond.")
+            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+                return self("Impossibile raggiungere la sorgente.", "Can’t reach the source.")
+            case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+                 .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+                return self("Il certificato della sorgente non è valido. Connessione interrotta.",
+                            "The source’s certificate is invalid. Connection stopped.")
+            case .secureConnectionFailed, .appTransportSecurityRequiresSecureConnection:
+                return self("Impossibile stabilire una connessione sicura con la sorgente.",
+                            "Can’t establish a secure connection to the source.")
+            default:
+                return self("Errore di connessione alla sorgente.", "Couldn’t connect to the source.")
+            }
+        }
+        guard let source = error as? SourceError else {
+            return self("Impossibile caricare il video. Riprova.", "Couldn’t load the video. Try again.")
+        }
+        switch source {
+        case .invalid:
+            return self("Il link del video non è valido.", "The video link is invalid.")
+        case .oversized:
+            return self("La pagina è troppo grande per essere letta.", "The page is too large to load.")
+        case .unavailable:
+            return self("La sorgente non è disponibile.", "The source is unavailable.")
+        case .unsupported:
+            return self("Nessun video compatibile trovato. La pagina potrebbe richiedere un lettore web.",
+                        "No compatible video found. This page may require a web player.")
+        case .http(401):
+            return self("La sorgente richiede l’accesso (401).", "The source requires sign-in (401).")
+        case .http(403):
+            return self("La sorgente ha negato l’accesso (403).", "The source denied access (403).")
+        case .http(404), .http(410):
+            return self("Contenuto non trovato sulla sorgente.", "Content not found on the source.")
+        case .http(429):
+            return self("Troppe richieste. Riprova tra poco.", "Too many requests. Try again shortly.")
+        case .http(500...599):
+            return self("Errore del server. Riprova più tardi.", "Server error. Try again later.")
+        case .http:
+            return self("La sorgente ha restituito un errore.", "The source returned an error.")
+        }
+    }
+}
 
 func webURL(_ raw: String) -> URL? {
     guard let u = URL(string:raw), u.scheme?.lowercased() == "https",

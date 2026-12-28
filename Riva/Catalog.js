@@ -14,6 +14,8 @@ function catalog(text, base, mode = 'read', query = '') {
   const arr = x => Array.isArray(x)?x:x==null?[]:[x]
   const links = x => [...new Set(arr(x).flatMap(v=>typeof v==='string'?v.split(/,\s*(?=https?:\/\/)/):[]).map(link).filter(Boolean))]
   const playable = x => /\.(mp4|mov|m4v|m3u8)(?:$|[?#])/i.test(x)
+  const detail = mode==='detail'
+  const current = link(base)
   const out = {items:[],pages:[],streams:[],episodes:[],search:'',next:''}
   const seen = new Set()
   function episode(s,n,name,urls){
@@ -35,14 +37,18 @@ function catalog(text, base, mode = 'read', query = '') {
   }
   function finish(){
     out.pages=links(out.pages).slice(0,30)
-    out.streams=links(out.streams).slice(0,16)
+    out.streams=links(out.streams).filter(u=>u!==current||out.mediaURL===current).slice(0,16)
     out.episodes.sort((a,b)=>a.season-b.season||a.number-b.number)
     return JSON.stringify(out)
   }
   const epRE=/(?:S(\d{1,3})\s*E|\b(\d{1,3})x)(\d{1,4})\b/i
   const lines=text.trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
   if(/^#EXTM3U/i.test(text.trim())){
-    if(/#EXT-X-(STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/.test(text))out.streams.push(base)
+    if(/#EXT-X-(STREAM-INF|TARGETDURATION|MEDIA-SEQUENCE)/.test(text)){
+      out.mediaURL=current
+      out.streams.push(current)
+      card('HLS',base,'','',false,[base])
+    }
     else {
       let title='',image=''
       for(const row of lines){
@@ -60,13 +66,20 @@ function catalog(text, base, mode = 'read', query = '') {
     return finish()
   }
   if(lines.length&&lines.every(s=>/^(https:\/\/\S+|#.*)$/i.test(s))){
-    out.pages=lines.filter(x=>!x.startsWith('#'))
+    out[detail?'streams':'pages']=lines.filter(x=>!x.startsWith('#'))
     return finish()
   }
-  function fromJSON(obj){
+  function mediaLinks(obj){
+    return ['links','stream','sources','file','src','contentUrl','embedUrl'].flatMap(key=>
+      arr(obj[key]).map(v=>typeof v==='string'?v:v?.file||v?.src||v?.url))
+  }
+  function fromJSON(obj,root=false){
     if(!obj||typeof obj!=='object')return
     if(Array.isArray(obj)){
-      for(const v of obj.slice(0,500)) if(typeof v==='string')out.pages.push(v);else fromJSON(v)
+      for(const v of obj.slice(0,500)){
+        if(typeof v==='string')out[detail&&root?'streams':'pages'].push(v)
+        else fromJSON(v)
+      }
       return
     }
     for(const k of ['series','movies','other','channels']) {
@@ -75,9 +88,19 @@ function catalog(text, base, mode = 'read', query = '') {
     }
     if(obj.items)fromJSON(obj.items)
     if(obj.next)out.next=link(obj.next)
-    if(obj.title||obj.name)card(obj.title||obj.name,obj.url,obj.img||obj.poster||obj.image,obj.description||obj.plot,obj.isSerieTv||obj.series===true,obj.links||obj.stream)
+    const media=mediaLinks(obj)
+    if(detail&&root){
+      out.streams=media
+      if(playable(obj.url))out.streams.push(obj.url)
+      for(const ep of arr(obj.episodes).slice(0,800)){
+        if(!ep||typeof ep!=='object')continue
+        const urls=links(mediaLinks(ep))
+        episode(ep.season||ep.seasonNumber,ep.number||ep.episodeNumber,ep.title||ep.name,urls.length?urls:ep.url)
+      }
+    }
+    if(obj.title||obj.name)card(obj.title||obj.name,obj.url,obj.img||obj.poster||obj.image,obj.description||obj.plot,obj.isSerieTv||obj.series===true,media)
   }
-  if(/^[{\[]/.test(text.trim())){try{fromJSON(JSON.parse(text));return finish()}catch{}}
+  if(/^[{\[]/.test(text.trim())){try{fromJSON(JSON.parse(text),true);return finish()}catch{}}
   // Detached template: scripts, subframes, images and styles never join the document.
   const tpl=document.createElement('template')
   tpl.innerHTML=text
@@ -116,31 +139,41 @@ function catalog(text, base, mode = 'read', query = '') {
       };scan(data)
     }catch{}
   }
-  for(const el of all(doc,'video[src],video source[src],meta[property="og:video"],meta[property="og:video:url"],meta[itemprop="contentUrl"]')){
-    out.streams.push(attr(el,'src')||attr(el,'content'))
+  const skip=el=>el.closest('nav,footer,.advertisement,.ads,[rel="sponsored"],[aria-hidden="true"]')
+  const firstURL=(el,...names)=>names.map(n=>link(attr(el,n))).find(u=>u&&u!==current)
+  const playerURL=u=>u&&!/doubleclick|googlesyndication|\/ads?\/|adservice/i.test(u)&&/player|embed|video|stream/i.test(u)
+  for(const el of all(doc,'video,video source,meta[property="og:video"],meta[property="og:video:url"],meta[property="og:video:secure_url"],meta[itemprop="contentUrl"]')){
+    if(!skip(el))out.streams.push(firstURL(el,'data-src','src','content'))
   }
-  for(const a of all(doc,'a[href],[data-episode][data-url]')){
-    if(a.closest('nav,footer,.advertisement,.ads,[rel="sponsored"],[aria-hidden="true"]'))continue
-    const u=link(attr(a,'href')||attr(a,'data-url'))
-    if(!u||u===link(base))continue
+  for(const a of all(doc,detail?'a[href],[data-episode],[data-url],[data-link],[data-video],[data-player]':'a[href]')){
+    if(skip(a))continue
+    const dataURL=detail&&firstURL(a,'data-video','data-url','data-link','data-player')
+    const href=firstURL(a,'href')
+    const u=playable(href)&&!playable(dataURL)?href:dataURL||href
+    if(!u)continue
     if(attr(a,'rel')==='next'){out.next=u;continue}
     const image=a.querySelector('img')
     const name=clean(attr(a,'data-title')||a.querySelector('h2,h3,h4,.title')?.textContent||attr(a,'title')||attr(image,'alt')||a.textContent)
-    const m=name.match(epRE)||decodeURIIfValid(u).match(epRE)
-    const num=attr(a,'data-episode')||m?.[3]
-    if(num&&mode==='detail'){
+    const number=attr(a,'data-episode')
+    const m=number.match(epRE)||name.match(epRE)||decodeURIIfValid(u).match(epRE)
+    const num=/^\d+$/.test(number)?number:m?.[3]
+    if(num&&detail){
       episode(attr(a,'data-season')||m?.[1]||m?.[2],num,name,u)
       continue
     }
-    if(playable(u)&&mode==='detail'){out.streams.push(u);continue}
+    if(detail){
+      if(playable(u)||(dataURL&&playerURL(u)))out.streams.push(u)
+      continue
+    }
     if(!playable(u)&&!a.closest('article,.poster,.movie,.series,.film,.item,.card,[data-title]')&&!/\/(movie|movies|film|series|serie-tv|serie|tv|watch|video|show|titoli)\//i.test(u)&&!a.querySelector('img[alt]'))continue
     card(name||u.split('/').pop(),u,attr(image,'data-src')||attr(image,'src')||attr(a,'data-poster'),'',!!(m||/\/(serie|tv|show)|stagione/i.test(u)||a.closest('.series')),playable(u)?[u]:[])
   }
   function decodeURIIfValid(s){try{return decodeURI(s)}catch{return s}}
-  if(mode==='detail'&&!out.streams.length){
-    for(const el of all(doc,'iframe[src]')){
-      const u=link(attr(el,'src'))
-      if(u&&!/doubleclick|googlesyndication|\/ads?\/|adservice/i.test(u)&&/player|embed|video|stream/i.test(u))out.streams.push(u)
+  if(detail&&!links(out.streams).some(u=>u!==current)){
+    for(const el of all(doc,'iframe[src],iframe[data-src]')){
+      if(skip(el))continue
+      const u=firstURL(el,'data-src','src')
+      if(playerURL(u))out.streams.push(u)
     }
   }
   if(!out.items.length&&(out.streams.length||out.episodes.length))card(head,base,cover,synopsis,out.episodes.length>0,out.streams,out.episodes)

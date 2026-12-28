@@ -30,6 +30,7 @@ bash scripts/build.sh mac
 - Tap **Search** with an empty library and again after importing titles. Check that you can tap the search field and type without scrolling, including when you leave the tab and return.
 - Go online and import an authorized direct MP4 and a supported catalog. Check that the Home grid replaces the message and contains only titles from those sources.
 - Play a video, close it partway through and reopen it to check resume. Use an imported series with multiple seasons to test season selection.
+- Open a detail page without a supported video. Check that the message explains the problem and **Retry** requests that page again. For a failed alternate link, confirm that **Retry** keeps the selected episode and link.
 - Save and remove a title. Switch the app between Italian, English and System. Quit and reopen.
 - Refresh in airplane mode. Confirm that cached titles remain available and failed sources are marked.
 - Remove all channels. Confirm the centered message returns on Home.
@@ -40,4 +41,4 @@ bash scripts/build.sh mac
 
 After building for iOS Simulator, run `bash scripts/simulator.sh` on a clean simulator host. The script installs the debug build on an available iOS 26 iPhone simulator and copies [playback.mp4](../Tests/Fixtures/playback.mp4) into the app's data container. This test clip stays outside the app bundle and never appears in the library.
 
-The test runs the catalog parser in WebKit, checks episode data and library serialization, then waits for AVPlayer's playback clock to advance. The test hook only compiles for debug simulator builds. The CI job saves a short-lived Home screenshot.
+The test runs the catalog parser in WebKit, checks episode data, alternate links, cyclic pages, HLS, error messages and library serialization, then waits for AVPlayer's playback clock to advance. The test hook only compiles for debug simulator builds. The CI job saves a short-lived Home screenshot.

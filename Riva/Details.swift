@@ -8,12 +8,14 @@ struct Playback: Identifiable {
 }
 
 struct Details: View {
+    private enum Retry { case load, play(Episode?, String?) }
+
     @EnvironmentObject var store: Library
     @State var film: Film
     @State private var season = 1
     @State private var loading = true
     @State private var resolving = false
-    @State private var issue = false
+    @State private var issue: (error: Error, retry: Retry)?
     @State private var playing: Playback?
     var l: Language { store.language }
     var marker: Marker? { store.shelf.history[film.id] }
@@ -41,21 +43,28 @@ struct Details: View {
                 VStack(alignment:.leading,spacing:18) {
                     if loading { ProgressView().frame(maxWidth:.infinity) }
                     else {
-                        HStack(spacing:12) {
-                            Button { start(resume) } label: {
-                                HStack {
-                                    if resolving { ProgressView() } else { Image(systemName:"play.fill") }
-                                    Text(actionTitle).font(.headline)
-                                }.frame(maxWidth:.infinity,minHeight:31)
-                            }.buttonStyle(.glassProminent).tint(.lagoon).foregroundStyle(.black)
-                                .controlSize(.large).disabled(resolving || (film.links.isEmpty && film.episodes.isEmpty))
-                            Bookmark(film:film)
+                        if let issue {
+                            Text(l.playbackError(issue.error)).font(.subheadline).foregroundStyle(.orange)
                         }
-                        if issue {
-                            Text(l("Nessun flusso compatibile. Controlla la rete o prova un’altra sorgente.",
-                                   "No compatible stream. Check your connection or try a different source."))
-                                .font(.subheadline).foregroundStyle(.orange)
-                            Button(l("Riprova","Retry")) { Task { await load() } }.buttonStyle(.glass)
+                        HStack(spacing:12) {
+                            if let issue {
+                                Button(l("Riprova","Retry")) {
+                                    switch issue.retry {
+                                    case .load: Task { await load() }
+                                    case let .play(part, chosen): start(part, chosen)
+                                    }
+                                }.buttonStyle(.glass)
+                                Spacer()
+                            } else if !film.links.isEmpty || !film.episodes.isEmpty {
+                                Button { start(resume) } label: {
+                                    HStack {
+                                        if resolving { ProgressView() } else { Image(systemName:"play.fill") }
+                                        Text(actionTitle).font(.headline)
+                                    }.frame(maxWidth:.infinity,minHeight:31)
+                                }.buttonStyle(.glassProminent).tint(.lagoon).foregroundStyle(.black)
+                                    .controlSize(.large).disabled(resolving)
+                            }
+                            Bookmark(film:film)
                         }
                     }
                     if !film.summary.isEmpty { Text(film.summary).foregroundStyle(.secondary) }
@@ -114,27 +123,28 @@ struct Details: View {
     }
     private func load() async {
         loading = true
-        issue = false
+        issue = nil
         defer { loading = false }
         do {
             film = try await store.reader.expand(film)
             season = resume?.season ?? seasons.first ?? 1
-        } catch { issue = true }
+        } catch {
+            if !Task.isCancelled { issue = (error, .load) }
+        }
     }
     private func start(_ part:Episode?,_ chosen:String? = nil) {
-        guard !resolving else { return }
+        guard !loading, !resolving else { return }
         resolving = true
-        issue = false
+        issue = nil
         Task {
             defer { resolving = false }
             let paths = chosen.map { [$0] } ?? part?.links ?? film.links
-            for path in paths.prefix(4) {
-                if let url = try? await store.reader.playURL(path) {
-                    playing = Playback(url:url,episode:part)
-                    return
-                }
+            do {
+                let url = try await store.reader.playURL(paths)
+                playing = Playback(url:url,episode:part)
+            } catch {
+                if !Task.isCancelled { issue = (error, .play(part, chosen)) }
             }
-            issue = true
         }
     }
 }
@@ -231,8 +241,39 @@ func storeCheck(store:Library) async {
             write("FAIL migration"); return
         }
         let direct = site.appendingPathComponent("film.mp4")
-        let resolved = try await store.reader.playURL(direct.absoluteString)
+        let resolved = try await store.reader.playURL([direct.absoluteString])
         guard resolved == direct else { write("FAIL direct URL"); return }
+        let nested = try await store.reader.parse("""
+        <a href="#" data-season="2" data-episode="6" data-url="film.mp4">Episode</a>
+        <iframe data-src="/embed/1"></iframe>
+        """,target:site,detail:true)
+        guard nested.episodes.first?.links == [direct.absoluteString],
+              nested.episodes.first?.id == "S2E6", nested.streams.count == 1 else {
+            write("FAIL deferred links"); return
+        }
+        let alternatives = try await store.reader.parse("""
+        {"sources":[{"file":"/missing"},{"src":"film.mp4"}]}
+        """,target:site,detail:true)
+        var visits = 0
+        let fallback = try await Reader.resolve(nested.streams) { path in
+            visits += 1
+            if path.hasSuffix("/missing") { throw SourceError.http(404) }
+            return IndexPage(streams:[path] + alternatives.streams)
+        }
+        guard fallback == direct, visits == 2 else { write("FAIL alternatives"); return }
+        let manifest = try await store.reader.parse("#EXTM3U\n#EXT-X-TARGETDURATION:5\n",target:site,detail:true)
+        let hls = try await Reader.resolve([site.absoluteString]) { _ in manifest }
+        guard hls == site else { write("FAIL HLS"); return }
+        do {
+            _ = try await Reader.resolve([site.absoluteString]) { path in
+                IndexPage(items:[Film(title:"Other",url:"other",links:[direct.absoluteString])],streams:[path])
+            }
+            write("FAIL unrelated title"); return
+        } catch SourceError.unsupported {}
+        guard Language.it.playbackError(URLError(.serverCertificateUntrusted)).contains("certificato"),
+              Language.en.playbackError(SourceError.http(403)).contains("403") else {
+            write("FAIL error messages"); return
+        }
         let local = URL.documentsDirectory.appendingPathComponent("riva-test-playback.mp4")
         let av = AVPlayer(url:local)
         av.play()

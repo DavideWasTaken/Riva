@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 · Build 5
+
+- Read video links from more detail pages, including deferred media, episode buttons, structured JSON and plain URL lists.
+- Try alternate player links when a page fails or points back to itself. Recognize HLS manifests without a file extension.
+- Distinguish connection, certificate, HTTP and format errors. Retry the failed step with the selected episode and link.
+
 ## 0.1.1 · Build 4
 
 - Show the search field as soon as the Search tab opens, without requiring a pull-down gesture.
